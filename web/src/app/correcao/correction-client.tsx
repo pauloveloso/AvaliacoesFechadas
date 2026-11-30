@@ -197,16 +197,24 @@ export function CorrectionClient() {
         ? track.getCapabilities() as MediaTrackCapabilities & { zoom?: CameraZoomRange }
         : undefined;
       const zoomRange = capabilities?.zoom;
+      let zoomSetupFailed = false;
       if (zoomRange && zoomRange.max > zoomRange.min) {
-        const initialZoom = Math.min(zoomRange.max, Math.max(zoomRange.min, 1));
+        const initialZoom = zoomRange.min;
         setCameraZoomRange(zoomRange);
         setCameraZoom(initialZoom);
+        try {
+          await track?.applyConstraints({ advanced: [{ zoom: initialZoom } as MediaTrackConstraintSet] });
+        } catch {
+          zoomSetupFailed = true;
+        }
       } else {
         setCameraZoomRange(null);
         setCameraZoom(1);
       }
       setCameraStatus("scanning");
-      setCameraMessage("Aponte para o cartão inteiro. A captura será automática quando o QR e as quatro marcas estiverem alinhados.");
+      setCameraMessage(zoomSetupFailed
+        ? "Não foi possível ajustar o zoom desta câmera. Aponte para o cartão inteiro; a captura será automática quando o QR e as quatro marcas estiverem alinhados."
+        : "Aponte para o cartão inteiro. A captura será automática quando o QR e as quatro marcas estiverem alinhados.");
     } catch (caught) {
       setCameraStatus("idle");
       setCameraMessage("");
