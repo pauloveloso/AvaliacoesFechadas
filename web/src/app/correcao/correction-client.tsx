@@ -7,6 +7,7 @@ import { analyzeAnswerGrid, type ScannedAnswer } from "@/lib/correction/analyze-
 import { parseCorrectionQrPayload, type CorrectionQrPayload } from "@/lib/correction/qr-payload";
 
 type ScanState = "empty" | "processing" | "complete";
+type CameraStatus = "idle" | "requesting" | "scanning" | "move-closer" | "align-card" | "capturing";
 
 const letters = "ABCDEFGH";
 
@@ -75,6 +76,10 @@ function scanQrWithFallbacks(imageData: ImageData, sourceCanvas: HTMLCanvasEleme
 
 export function CorrectionClient() {
   const [scanState, setScanState] = useState<ScanState>("empty");
+  const [cameraStatus, setCameraStatus] = useState<CameraStatus>("idle");
+  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  const [cameraError, setCameraError] = useState("");
+  const [cameraMessage, setCameraMessage] = useState("");
   const [error, setError] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
   const [photoName, setPhotoName] = useState("");
@@ -85,9 +90,21 @@ export function CorrectionClient() {
   const [manualOverrides, setManualOverrides] = useState<(number | null | undefined)[]>([]);
   const [studentName, setStudentName] = useState("");
   const previousUrl = useRef("");
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const processFileRef = useRef<(file: File) => Promise<void>>(async () => undefined);
+
+  function stopCamera() {
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
+    cameraStreamRef.current = null;
+    setCameraStream(null);
+    setCameraStatus("idle");
+    setCameraMessage("");
+  }
 
   useEffect(() => () => {
     if (previousUrl.current) URL.revokeObjectURL(previousUrl.current);
+    cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
   }, []);
 
   useEffect(() => {
@@ -96,12 +113,10 @@ export function CorrectionClient() {
     }
   }, []);
 
-  async function processPhoto(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-
+  async function processFile(file: File) {
+    stopCamera();
     setError("");
+    setCameraError("");
     setPayload(null);
     setReadings([]);
     setAlignmentWarning(false);
@@ -144,6 +159,176 @@ export function CorrectionClient() {
     }
   }
 
+  processFileRef.current = processFile;
+
+  function processPhoto(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file) void processFile(file);
+  }
+
+  async function startCamera() {
+    setCameraError("");
+    setError("");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError("Este navegador não disponibiliza a câmera. Envie uma foto do cartão.");
+      return;
+    }
+
+    setCameraStatus("requesting");
+    setCameraMessage("Solicitando acesso à câmera…");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+      });
+      cameraStreamRef.current = stream;
+      setCameraStream(stream);
+      setCameraStatus("scanning");
+      setCameraMessage("Aponte para o cartão inteiro. A captura será automática quando o QR e as quatro marcas estiverem alinhados.");
+    } catch (caught) {
+      setCameraStatus("idle");
+      setCameraMessage("");
+      const cameraException = caught instanceof DOMException ? caught.name : "";
+      setCameraError(cameraException === "NotAllowedError"
+        ? "O acesso à câmera foi negado. Permita o uso da câmera ou envie uma foto."
+        : "Não foi possível iniciar a câmera. Confira a permissão ou envie uma foto.");
+    }
+  }
+
+  useEffect(() => {
+    if (!cameraStream) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    let active = true;
+    let busy = false;
+    let lastScanAt = 0;
+    let stableFrames = 0;
+    let stableToken = "";
+    let frameId = 0;
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) {
+      setCameraError("O navegador não conseguiu preparar a câmera. Envie uma foto do cartão.");
+      stopCamera();
+      return;
+    }
+
+    video.srcObject = cameraStream;
+    void video.play().catch(() => {
+      setCameraError("Não foi possível reproduzir a câmera. Confira a permissão ou envie uma foto.");
+      stopCamera();
+    });
+
+    const captureCurrentFrame = async () => {
+      const captureCanvas = document.createElement("canvas");
+      captureCanvas.width = video.videoWidth;
+      captureCanvas.height = video.videoHeight;
+      const captureContext = captureCanvas.getContext("2d");
+      if (!captureContext || !captureCanvas.width || !captureCanvas.height) {
+        throw new Error("Não consegui capturar a imagem da câmera. Tente enviar uma foto.");
+      }
+      captureContext.drawImage(video, 0, 0, captureCanvas.width, captureCanvas.height);
+      const blob = await new Promise<Blob | null>((resolve) => captureCanvas.toBlob(resolve, "image/jpeg", 0.94));
+      if (!blob) throw new Error("Não consegui salvar a captura da câmera. Tente enviar uma foto.");
+      return new File([blob], `captura-cartao-${Date.now()}.jpg`, { type: "image/jpeg" });
+    };
+
+    const scanFrame = async (timestamp: number) => {
+      if (!active) return;
+      frameId = requestAnimationFrame(scanFrame);
+      if (busy || timestamp - lastScanAt < 450 || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+      busy = true;
+      lastScanAt = timestamp;
+      try {
+        const scale = Math.min(1, 1800 / Math.max(video.videoWidth, video.videoHeight));
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+        const qr = scanQrWithFallbacks(imageData, canvas);
+        if (!qr) {
+          stableFrames = 0;
+          stableToken = "";
+          setCameraStatus("scanning");
+          setCameraMessage("Procurando o QR. Aponte para o cartão e aproxime para deixá-lo nítido.");
+          return;
+        }
+
+        let parsedPayload: CorrectionQrPayload;
+        try {
+          parsedPayload = parseCorrectionQrPayload(qr.data);
+        } catch {
+          stableFrames = 0;
+          stableToken = "";
+          setCameraStatus("scanning");
+          setCameraMessage("Encontrei um QR, mas ele não pertence a este cartão. Enquadre o cartão da avaliação.");
+          return;
+        }
+
+        const qrModuleCount = 17 + qr.version * 4;
+        const qrEdge = (
+          Math.hypot(qr.location.topRightCorner.x - qr.location.topLeftCorner.x, qr.location.topRightCorner.y - qr.location.topLeftCorner.y) +
+          Math.hypot(qr.location.bottomRightCorner.x - qr.location.bottomLeftCorner.x, qr.location.bottomRightCorner.y - qr.location.bottomLeftCorner.y)
+        ) / 2;
+        if (qrEdge / qrModuleCount < 2) {
+          stableFrames = 0;
+          stableToken = "";
+          setCameraStatus("move-closer");
+          setCameraMessage("Aproxime o cartão para aumentar o QR e melhorar o foco.");
+          return;
+        }
+
+        const grid = await analyzeAnswerGrid(imageData, qr, parsedPayload);
+        if (!grid.markersLocated) {
+          stableFrames = 0;
+          stableToken = "";
+          setCameraStatus("align-card");
+          setCameraMessage("QR encontrado. Ajuste o enquadramento para mostrar também as quatro marcas pretas do cartão.");
+          return;
+        }
+
+        if (stableToken === parsedPayload.token) stableFrames += 1;
+        else {
+          stableToken = parsedPayload.token;
+          stableFrames = 1;
+        }
+        if (stableFrames < 3) {
+          setCameraStatus("scanning");
+          setCameraMessage("Cartão alinhado. Mantenha a câmera firme para a captura automática…");
+          return;
+        }
+
+        setCameraStatus("capturing");
+        setCameraMessage("Cartão reconhecido. Capturando…");
+        const file = await captureCurrentFrame();
+        active = false;
+        stopCamera();
+        void processFileRef.current(file);
+      } catch {
+        stableFrames = 0;
+        stableToken = "";
+        setCameraStatus("scanning");
+        setCameraMessage("Ajuste o foco e mantenha o cartão inteiro visível.");
+      } finally {
+        busy = false;
+      }
+    };
+
+    frameId = requestAnimationFrame(scanFrame);
+    return () => {
+      active = false;
+      cancelAnimationFrame(frameId);
+      video.pause();
+      video.srcObject = null;
+    };
+  }, [cameraStream]);
+
   const effectiveAnswers = answers.map((answer, index) =>
     manualOverrides[index] === undefined ? answer : manualOverrides[index] ?? null,
   );
@@ -169,11 +354,30 @@ export function CorrectionClient() {
           </div>
         </div>
 
-        <label className="correction-file-button">
-          <span aria-hidden="true">▧</span>
-          {scanState === "processing" ? "Lendo avaliação…" : "Tirar ou escolher foto"}
-          <input type="file" accept="image/*" capture="environment" onChange={processPhoto} disabled={scanState === "processing"} />
-        </label>
+        <div className="correction-capture-actions">
+          {cameraStream ? (
+            <button className="correction-camera-button secondary" type="button" onClick={stopCamera}>
+              Parar câmera
+            </button>
+          ) : (
+            <button className="correction-camera-button" type="button" onClick={startCamera} disabled={scanState === "processing" || cameraStatus === "requesting"}>
+              {cameraStatus === "requesting" ? "Abrindo câmera…" : "Abrir câmera e ler automaticamente"}
+            </button>
+          )}
+          <label className="correction-file-button">
+            <span aria-hidden="true">▧</span>
+            {scanState === "processing" ? "Lendo avaliação…" : "Tirar ou escolher foto"}
+            <input type="file" accept="image/*" capture="environment" onChange={processPhoto} disabled={scanState === "processing"} />
+          </label>
+        </div>
+        {cameraStream ? (
+          <div className="correction-camera-preview" aria-label="Prévia da câmera">
+            <video ref={videoRef} autoPlay muted playsInline />
+            <div className="correction-camera-guide" aria-hidden="true" />
+          </div>
+        ) : null}
+        {cameraMessage ? <p className="correction-camera-status" role="status">{cameraMessage}</p> : null}
+        {cameraError ? <p className="flash-message error correction-error" role="alert">{cameraError}</p> : null}
         {photoName ? <span className="correction-photo-name">{photoName}</span> : null}
         {error ? <p className="flash-message error correction-error" role="alert">{error}</p> : null}
         {scanState === "processing" ? <p className="correction-processing" role="status">Lendo o QR e alinhando as marcas do cartão…</p> : null}
