@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { PencilSquareIcon, PlusIcon } from "@heroicons/react/24/outline";
 
 import { AppShell } from "@/components/app-shell";
 import { requireUser } from "@/lib/auth/server";
@@ -10,12 +11,25 @@ import {
   createContent,
   createDiscipline,
   createQuestionType,
+  deleteAcademicTerm,
+  deleteContent,
+  deleteDiscipline,
+  deleteQuestionType,
+  updateAcademicTerm,
+  updateContent,
+  updateDiscipline,
+  updateQuestionType,
 } from "./actions";
+import { ConfirmDeleteForm } from "./delete-confirmation-form";
 
 type SearchParams = Promise<{
   periodId?: string;
   disciplineId?: string;
   contentId?: string;
+  editTermId?: string;
+  editDisciplineId?: string;
+  editContentId?: string;
+  editQuestionTypeId?: string;
   notice?: string;
   error?: string;
 }>;
@@ -32,6 +46,31 @@ type QuestionType = {
 
 function optionCountLabel(count: number) {
   return `${count} ${count === 1 ? "alternativa" : "alternativas"}`;
+}
+
+const addButtonStyle = {
+  display: "inline-flex",
+  width: "fit-content",
+  maxWidth: "100%",
+  minWidth: 0,
+  minHeight: 42,
+  alignItems: "center",
+  justifyContent: "center",
+  justifySelf: "start",
+  gap: 8,
+  whiteSpace: "normal" as const,
+};
+
+function AddIcon() {
+  return <PlusIcon aria-hidden="true" width={16} height={16} style={{ width: 16, height: 16, minWidth: 16, maxWidth: 16, minHeight: 16, maxHeight: 16, flex: "0 0 16px" }} />;
+}
+
+function EditIconLink({ href, label }: { href: string; label: string }) {
+  return (
+    <a className="catalog-icon-button catalog-edit-icon-button" href={href} aria-label={`Editar ${label}`} title={`Editar ${label}`}>
+      <PencilSquareIcon aria-hidden="true" />
+    </a>
+  );
 }
 
 export default function CategoriesPage({ searchParams }: { searchParams: SearchParams }) {
@@ -153,10 +192,37 @@ async function CategoriesContent({
                 maxLength={30}
                 required
               />
-              <button type="submit">Criar período</button>
+              <button className="catalog-add-button" style={addButtonStyle} type="submit"><AddIcon />Criar período</button>
             </div>
           </form>
         </div>
+
+        {terms.length ? (
+          <div className="catalog-list" aria-label="Períodos cadastrados">
+            {terms.map((term) => term.id === params.editTermId ? (
+              <form action={updateAcademicTerm} className="catalog-item catalog-edit-form" key={term.id}>
+                <input type="hidden" name="periodId" value={term.id} />
+                <label htmlFor={`editTerm-${term.id}`}>Editar período</label>
+                <input id={`editTerm-${term.id}`} name="name" maxLength={30} defaultValue={term.name} required />
+                <div className="catalog-item-actions">
+                  <button type="submit">Salvar</button>
+                  <a className="button-secondary" href={`/categorias?periodId=${selectedTerm?.id ?? term.id}`}>Cancelar</a>
+                </div>
+              </form>
+            ) : (
+              <article className={`catalog-item catalog-item-managed ${selectedTerm?.id === term.id ? "selected" : ""}`} key={term.id}>
+                <a className="catalog-item-main" href={`/categorias?periodId=${term.id}`}>
+                  <span className="catalog-item-title">{term.name}</span>
+                  <span className="catalog-item-meta">{selectedTerm?.id === term.id ? "Selecionado" : "Abrir período"}</span>
+                </a>
+                <div className="catalog-item-actions">
+                  <EditIconLink href={`/categorias?periodId=${selectedTerm?.id ?? term.id}&editTermId=${term.id}`} label={`período ${term.name}`} />
+                  <ConfirmDeleteForm action={deleteAcademicTerm} fields={{ periodId: term.id }} confirmMessage={`Excluir o período ${term.name}? As disciplinas serão apenas desvinculadas deste período.`} />
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : null}
       </section>
 
       {!selectedTerm ? (
@@ -195,7 +261,7 @@ async function CategoriesContent({
                   maxLength={500}
                   placeholder="Observações sobre a disciplina"
                 />
-                <button type="submit">Cadastrar e incluir no período</button>
+                <button className="catalog-add-button" style={addButtonStyle} type="submit"><AddIcon />Cadastrar e incluir no período</button>
               </form>
 
               <form action={associateDiscipline} className="catalog-form">
@@ -209,7 +275,7 @@ async function CategoriesContent({
                         <option value={discipline.id} key={discipline.id}>{discipline.name}</option>
                       ))}
                     </select>
-                    <button className="button-secondary" type="submit">Vincular ao período</button>
+                    <button className="button-secondary catalog-add-button" style={addButtonStyle} type="submit"><AddIcon />Vincular ao período</button>
                   </>
                 ) : (
                   <p className="form-hint">Todas as disciplinas cadastradas já estão vinculadas a este período.</p>
@@ -219,15 +285,30 @@ async function CategoriesContent({
 
             {offeredDisciplines.length ? (
               <div className="catalog-list" aria-label="Disciplinas do período">
-                {offeredDisciplines.map((discipline) => (
-                  <a
-                    className={`catalog-item ${selectedDiscipline?.id === discipline.id ? "selected" : ""}`}
-                    href={`/categorias?periodId=${selectedTerm.id}&disciplineId=${discipline.id}`}
-                    key={discipline.id}
-                  >
-                    <span className="catalog-item-title">{discipline.name}</span>
-                    <span className="catalog-item-meta">{selectedDiscipline?.id === discipline.id ? "Selecionada" : "Abrir conteúdos"}</span>
-                  </a>
+                {offeredDisciplines.map((discipline) => discipline.id === params.editDisciplineId ? (
+                  <form action={updateDiscipline} className="catalog-item catalog-edit-form" key={discipline.id}>
+                    <input type="hidden" name="periodId" value={selectedTerm.id} />
+                    <input type="hidden" name="disciplineId" value={discipline.id} />
+                    <label htmlFor={`editDisciplineName-${discipline.id}`}>Nome da disciplina</label>
+                    <input id={`editDisciplineName-${discipline.id}`} name="name" maxLength={100} defaultValue={discipline.name} required />
+                    <label htmlFor={`editDisciplineDescription-${discipline.id}`}>Descrição</label>
+                    <textarea id={`editDisciplineDescription-${discipline.id}`} name="description" maxLength={500} defaultValue={discipline.description} rows={2} />
+                    <div className="catalog-item-actions">
+                      <button type="submit">Salvar</button>
+                      <a className="button-secondary" href={`/categorias?periodId=${selectedTerm.id}&disciplineId=${discipline.id}`}>Cancelar</a>
+                    </div>
+                  </form>
+                ) : (
+                  <article className={`catalog-item catalog-item-managed ${selectedDiscipline?.id === discipline.id ? "selected" : ""}`} key={discipline.id}>
+                    <a className="catalog-item-main" href={`/categorias?periodId=${selectedTerm.id}&disciplineId=${discipline.id}`}>
+                      <span className="catalog-item-title">{discipline.name}</span>
+                      <span className="catalog-item-meta">{selectedDiscipline?.id === discipline.id ? "Selecionada" : "Abrir conteúdos"}</span>
+                    </a>
+                    <div className="catalog-item-actions">
+                      <EditIconLink href={`/categorias?periodId=${selectedTerm.id}&disciplineId=${discipline.id}&editDisciplineId=${discipline.id}`} label={`disciplina ${discipline.name}`} />
+                      <ConfirmDeleteForm action={deleteDiscipline} fields={{ periodId: selectedTerm.id, disciplineId: discipline.id }} confirmMessage={`Excluir a disciplina ${discipline.name} de todos os períodos? A exclusão só será permitida se não houver conteúdos.`} />
+                    </div>
+                  </article>
                 ))}
               </div>
             ) : (
@@ -266,20 +347,36 @@ async function CategoriesContent({
                     maxLength={500}
                     placeholder="O que será avaliado neste conteúdo"
                   />
-                  <button type="submit">Cadastrar conteúdo</button>
+                  <button className="catalog-add-button" style={addButtonStyle} type="submit"><AddIcon />Cadastrar conteúdo</button>
                 </form>
 
                 {contents.length ? (
                   <div className="catalog-list compact" aria-label="Conteúdos da disciplina">
-                    {contents.map((content) => (
-                      <a
-                        className={`catalog-item ${selectedContent?.id === content.id ? "selected" : ""}`}
-                        href={`/categorias?periodId=${selectedTerm.id}&disciplineId=${selectedDiscipline.id}&contentId=${content.id}`}
-                        key={content.id}
-                      >
-                        <span className="catalog-item-title">{content.name}</span>
-                        <span className="catalog-item-meta">{selectedContent?.id === content.id ? "Selecionado" : "Abrir tipos"}</span>
-                      </a>
+                    {contents.map((content) => content.id === params.editContentId ? (
+                      <form action={updateContent} className="catalog-item catalog-edit-form" key={content.id}>
+                        <input type="hidden" name="periodId" value={selectedTerm.id} />
+                        <input type="hidden" name="disciplineId" value={selectedDiscipline.id} />
+                        <input type="hidden" name="contentId" value={content.id} />
+                        <label htmlFor={`editContentName-${content.id}`}>Nome do conteúdo</label>
+                        <input id={`editContentName-${content.id}`} name="name" maxLength={100} defaultValue={content.name} required />
+                        <label htmlFor={`editContentDescription-${content.id}`}>Descrição</label>
+                        <textarea id={`editContentDescription-${content.id}`} name="description" maxLength={500} defaultValue={content.description} rows={2} />
+                        <div className="catalog-item-actions">
+                          <button type="submit">Salvar</button>
+                          <a className="button-secondary" href={`/categorias?periodId=${selectedTerm.id}&disciplineId=${selectedDiscipline.id}&contentId=${content.id}`}>Cancelar</a>
+                        </div>
+                      </form>
+                    ) : (
+                      <article className={`catalog-item catalog-item-managed ${selectedContent?.id === content.id ? "selected" : ""}`} key={content.id}>
+                        <a className="catalog-item-main" href={`/categorias?periodId=${selectedTerm.id}&disciplineId=${selectedDiscipline.id}&contentId=${content.id}`}>
+                          <span className="catalog-item-title">{content.name}</span>
+                          <span className="catalog-item-meta">{selectedContent?.id === content.id ? "Selecionado" : "Abrir tipos"}</span>
+                        </a>
+                        <div className="catalog-item-actions">
+                          <EditIconLink href={`/categorias?periodId=${selectedTerm.id}&disciplineId=${selectedDiscipline.id}&contentId=${content.id}&editContentId=${content.id}`} label={`conteúdo ${content.name}`} />
+                          <ConfirmDeleteForm action={deleteContent} fields={{ periodId: selectedTerm.id, disciplineId: selectedDiscipline.id, contentId: content.id }} confirmMessage={`Excluir o conteúdo ${content.name}? A exclusão só será permitida se não houver tipos de questão.`} />
+                        </div>
+                      </article>
                     ))}
                   </div>
                 ) : (
@@ -328,22 +425,43 @@ async function CategoriesContent({
                     ))}
                   </select>
                   <p className="form-hint">Formato: questão fechada de múltipla escolha.</p>
-                  <button type="submit">Cadastrar tipo de questão</button>
+                  <button className="catalog-add-button" style={addButtonStyle} type="submit"><AddIcon />Cadastrar tipo de questão</button>
                 </form>
 
                 {questionTypes.length ? (
                   <div className="catalog-list compact" aria-label="Tipos de questão do conteúdo">
-                    {questionTypes.map((type) => (
-                      <a
-                        className="catalog-item static"
-                        href={`/questoes?periodId=${selectedTerm.id}&disciplineId=${selectedDiscipline.id}&contentId=${selectedContent.id}&questionTypeId=${type.id}`}
-                        key={type.id}
-                      >
-                        <span className="catalog-item-title">{type.name}</span>
-                        <span className="catalog-item-meta">Múltipla escolha · {optionCountLabel(type.alternatives_count)}</span>
-                        {type.description ? <span className="catalog-item-description">{type.description}</span> : null}
-                        <span className="catalog-item-meta">Abrir banco de questões →</span>
-                      </a>
+                    {questionTypes.map((type) => type.id === params.editQuestionTypeId ? (
+                      <form action={updateQuestionType} className="catalog-item catalog-edit-form" key={type.id}>
+                        <input type="hidden" name="periodId" value={selectedTerm.id} />
+                        <input type="hidden" name="disciplineId" value={selectedDiscipline.id} />
+                        <input type="hidden" name="contentId" value={selectedContent.id} />
+                        <input type="hidden" name="questionTypeId" value={type.id} />
+                        <label htmlFor={`editQuestionTypeName-${type.id}`}>Nome do tipo</label>
+                        <input id={`editQuestionTypeName-${type.id}`} name="name" maxLength={100} defaultValue={type.name} required />
+                        <label htmlFor={`editQuestionTypeDescription-${type.id}`}>Descrição</label>
+                        <textarea id={`editQuestionTypeDescription-${type.id}`} name="description" maxLength={500} defaultValue={type.description} rows={2} />
+                        <label htmlFor={`editAlternativesCount-${type.id}`}>Número de alternativas</label>
+                        <select id={`editAlternativesCount-${type.id}`} name="alternativesCount" defaultValue={String(type.alternatives_count)}>
+                          {[2, 3, 4, 5, 6, 7, 8].map((count) => <option value={count} key={count}>{count} alternativas</option>)}
+                        </select>
+                        <div className="catalog-item-actions">
+                          <button type="submit">Salvar</button>
+                          <a className="button-secondary" href={`/categorias?periodId=${selectedTerm.id}&disciplineId=${selectedDiscipline.id}&contentId=${selectedContent.id}`}>Cancelar</a>
+                        </div>
+                      </form>
+                    ) : (
+                      <article className="catalog-item static catalog-item-managed" key={type.id}>
+                        <a className="catalog-item-main" href={`/questoes?periodId=${selectedTerm.id}&disciplineId=${selectedDiscipline.id}&contentId=${selectedContent.id}&questionTypeId=${type.id}`}>
+                          <span className="catalog-item-title">{type.name}</span>
+                          <span className="catalog-item-meta">Múltipla escolha · {optionCountLabel(type.alternatives_count)}</span>
+                          {type.description ? <span className="catalog-item-description">{type.description}</span> : null}
+                          <span className="catalog-item-meta">Abrir banco de questões →</span>
+                        </a>
+                        <div className="catalog-item-actions">
+                          <EditIconLink href={`/categorias?periodId=${selectedTerm.id}&disciplineId=${selectedDiscipline.id}&contentId=${selectedContent.id}&editQuestionTypeId=${type.id}`} label={`tipo de questão ${type.name}`} />
+                          <ConfirmDeleteForm action={deleteQuestionType} fields={{ periodId: selectedTerm.id, disciplineId: selectedDiscipline.id, contentId: selectedContent.id, questionTypeId: type.id }} confirmMessage={`Excluir o tipo de questão ${type.name}? A exclusão só será permitida se não houver questões ou pacotes vinculados.`} />
+                        </div>
+                      </article>
                     ))}
                   </div>
                 ) : (

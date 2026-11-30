@@ -33,6 +33,8 @@ export function AppShell({
           <a
             className={`nav-item ${active === "overview" ? "active" : "muted"}`}
             href="/"
+            aria-label="Visão geral"
+            title="Visão geral"
             aria-current={active === "overview" ? "page" : undefined}
           >
             <Mark>⌂</Mark> Visão geral
@@ -40,6 +42,8 @@ export function AppShell({
           <a
             className={`nav-item ${active === "cadastros" ? "active" : "muted"}`}
             href="/categorias"
+            aria-label="Cadastros"
+            title="Cadastros"
             aria-current={active === "cadastros" ? "page" : undefined}
           >
             <Mark>▦</Mark> Cadastros
@@ -47,6 +51,8 @@ export function AppShell({
           <a
             className={`nav-item ${active === "questions" ? "active" : "muted"}`}
             href="/questoes"
+            aria-label="Questões"
+            title="Questões"
             aria-current={active === "questions" ? "page" : undefined}
           >
             <Mark>▤</Mark> Questões
@@ -54,11 +60,13 @@ export function AppShell({
           <a
             className={`nav-item ${active === "packages" ? "active" : "muted"}`}
             href="/pacotes"
+            aria-label="Pacotes de provas"
+            title="Pacotes de provas"
             aria-current={active === "packages" ? "page" : undefined}
           >
             <Mark>▧</Mark> Pacotes de provas
           </a>
-          <a className={`nav-item ${active === "correction" ? "active" : "muted"}`} href="/correcao" aria-current={active === "correction" ? "page" : undefined}>
+          <a className={`nav-item ${active === "correction" ? "active" : "muted"}`} href="/correcao" aria-label="Correção" title="Correção" aria-current={active === "correction" ? "page" : undefined}>
             <Mark>◉</Mark> Correção
           </a>
         </nav>

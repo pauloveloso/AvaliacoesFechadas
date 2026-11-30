@@ -1,6 +1,7 @@
 "use server";
 
 import { copy, del } from "@vercel/blob";
+import { randomInt } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -19,6 +20,34 @@ type Candidate = {
   alternatives: { number: number; text: string; is_correct: boolean }[];
   images: { blob_pathname: string; content_type: string; alt_text: string }[];
 };
+
+type Alternative = Candidate["alternatives"][number];
+
+function shuffledAlternatives(
+  alternatives: Alternative[],
+  questionId: string,
+  usedPermutations: Map<string, Set<string>>,
+) {
+  const seen = usedPermutations.get(questionId) ?? new Set<string>();
+  usedPermutations.set(questionId, seen);
+
+  const permutationCount = alternatives.reduce((count, _, index) => count * (index + 1), 1);
+  const canChooseNewOrder = seen.size < permutationCount;
+  let shuffled: Alternative[];
+  let permutationKey: string;
+
+  do {
+    shuffled = [...alternatives];
+    for (let index = shuffled.length - 1; index > 0; index--) {
+      const swapIndex = randomInt(index + 1);
+      [shuffled[index], shuffled[swapIndex]] = [shuffled[swapIndex], shuffled[index]];
+    }
+    permutationKey = shuffled.map((alternative) => alternative.number).join(",");
+  } while (canChooseNewOrder && seen.has(permutationKey));
+
+  seen.add(permutationKey);
+  return shuffled.map((alternative, index) => ({ ...alternative, number: index + 1 }));
+}
 
 function getField(data: FormData, name: string) {
   return String(data.get(name) ?? "").trim();
@@ -64,8 +93,8 @@ export async function createExamPackage(formData: FormData) {
     redirectWithError(pageParams, "Selecione período, disciplina e conteúdo válidos.");
   }
   if (!title || !campusName || !Number.isInteger(versionCount) || versionCount < 1 || versionCount > 30 ||
-      !Number.isInteger(questionCount) || questionCount < 1 || questionCount > 10) {
-    redirectWithError(pageParams, "Informe título e texto do campus, de 1 a 30 versões e de 1 a 10 questões.");
+      !Number.isInteger(questionCount) || questionCount < 1 || questionCount > 30) {
+    redirectWithError(pageParams, "Informe título e texto do campus, de 1 a 30 versões e de 1 a 30 questões.");
   }
 
   const slots: Slot[] = [];
@@ -163,6 +192,7 @@ export async function createExamPackage(formData: FormData) {
       );
     }
 
+    const usedPermutations = new Map<string, Set<string>>();
     for (let versionIndex = 0; versionIndex < versionCount; versionIndex++) {
       const label = versionLabel(versionIndex + 1);
       const versionResult = await client.query<{ id: string }>(
@@ -179,6 +209,7 @@ export async function createExamPackage(formData: FormData) {
         const candidateIndex = (versionIndex + typeOffset) % candidates.length;
         usedPerType.set(slot.typeId, typeOffset + 1);
         const candidate = candidates[candidateIndex];
+        const alternativesSnapshot = shuffledAlternatives(candidate.alternatives, candidate.id, usedPermutations);
         const imagesSnapshot = [];
 
         for (const [imageIndex, image] of candidate.images.entries()) {
@@ -209,7 +240,7 @@ export async function createExamPackage(formData: FormData) {
             candidate.difficulty,
             slot.points,
             JSON.stringify(candidate.statement),
-            JSON.stringify(candidate.alternatives),
+            JSON.stringify(alternativesSnapshot),
             candidate.explanation,
             JSON.stringify(imagesSnapshot),
           ],

@@ -70,28 +70,28 @@ export function QuestionContextSelector({ options, selected }: Props) {
       <input type="hidden" name="questionTypeId" value={questionTypeId} />
       <label className={`${styles.field} question-context-field`}>
         <span className={styles.label}>Período</span>
-        <select name="periodPicker" className={styles.select} autoComplete="off" value={periodId} onChange={(event) => changePeriod(event.target.value)} required>
+        <select className={styles.select} autoComplete="off" value={periodId} onChange={(event) => changePeriod(event.target.value)} required>
           <option value="">Selecione...</option>
           {periods.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
       <label className={`${styles.field} question-context-field`}>
         <span className={styles.label}>Disciplina</span>
-        <select name="disciplinePicker" className={styles.select} autoComplete="off" value={disciplineId} onChange={(event) => changeDiscipline(event.target.value)} required disabled={!periodId}>
+        <select className={styles.select} autoComplete="off" value={disciplineId} onChange={(event) => changeDiscipline(event.target.value)} required disabled={!periodId}>
           <option value="">Selecione...</option>
           {disciplines.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
       <label className={`${styles.field} question-context-field`}>
         <span className={styles.label}>Conteúdo</span>
-        <select name="contentPicker" className={styles.select} autoComplete="off" value={contentId} onChange={(event) => changeContent(event.target.value)} required disabled={!disciplineId}>
+        <select className={styles.select} autoComplete="off" value={contentId} onChange={(event) => changeContent(event.target.value)} required disabled={!disciplineId}>
           <option value="">Selecione...</option>
           {contents.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
       <label className={`${styles.field} question-context-field`}>
         <span className={styles.label}>Tipo de questão</span>
-        <select name="questionTypePicker" className={styles.select} autoComplete="off" value={questionTypeId} onChange={(event) => setQuestionTypeId(event.target.value)} required disabled={!contentId}>
+        <select className={styles.select} autoComplete="off" value={questionTypeId} onChange={(event) => setQuestionTypeId(event.target.value)} required disabled={!contentId}>
           <option value="">Selecione...</option>
           {questionTypes.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>

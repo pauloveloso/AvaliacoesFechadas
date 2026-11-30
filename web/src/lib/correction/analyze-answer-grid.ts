@@ -1,5 +1,6 @@
 import type { QRCode } from "jsqr";
 
+import { getAnswerCardLayout } from "../answer-card-layout";
 import type { CorrectionQrPayload } from "./qr-payload";
 
 export type BubbleConfidence = "high" | "review" | "blank" | "multiple";
@@ -163,17 +164,18 @@ function decideAnswer(brightness: number[]): ScannedAnswer {
 }
 
 export async function analyzeAnswerGrid(imageData: ImageData, qr: QRCode, payload: CorrectionQrPayload) {
-  // Current printed QR is 88 pt, rasterized here at 4 px/pt, with a 2-module quiet zone.
-  const qrSize = 88 * 4;
+  const alternativeRowCount = Math.max(5, ...payload.alternativeCounts);
+  const cardLayout = getAnswerCardLayout(alternativeRowCount);
+  // The printed QR is rasterized here at 4 px/pt, with a 2-module quiet zone.
+  const qrSize = cardLayout.qrSize * 4;
   const moduleCount = 17 + qr.version * 4;
   const modulePixels = qrSize / (moduleCount + 4);
   const quietZone = modulePixels * 2;
   const symbolEnd = quietZone + modulePixels * moduleCount;
-  const qrLeft = 17;
+  const qrLeft = cardLayout.qrLeft;
   const questionCount = payload.correctOptions.length;
-  const alternativeRowCount = Math.max(5, ...payload.alternativeCounts);
-  const cardHeight = Math.max(140, 58 + alternativeRowCount * 11.4);
-  const qrTop = (cardHeight - 65) / 2;
+  const cardHeight = cardLayout.cardHeight;
+  const qrTop = cardLayout.qrTop;
   const { topLeftCorner, topRightCorner, bottomRightCorner, bottomLeftCorner } = qr.location;
   const qrSourceWidth = (
     Math.hypot(topRightCorner.x - topLeftCorner.x, topRightCorner.y - topLeftCorner.y) +
@@ -193,13 +195,15 @@ export async function analyzeAnswerGrid(imageData: ImageData, qr: QRCode, payloa
     ],
   );
   const tableRight = 511.28 - 14;
-  const questionStart = 156;
-  const markerBottom = cardHeight - 10.5;
+  const questionStart = cardLayout.questionStart;
   const markers = [
-    { x: questionStart + 5.5, y: 49.5 }, { x: tableRight - 5.5, y: 49.5 },
-    { x: questionStart + 5.5, y: markerBottom }, { x: tableRight - 5.5, y: markerBottom },
+    { x: cardLayout.markerLeftCenterX, y: cardLayout.markerTopCenterY },
+    { x: cardLayout.markerRightCenterX, y: cardLayout.markerTopCenterY },
+    { x: cardLayout.markerLeftCenterX, y: cardLayout.markerBottomCenterY },
+    { x: cardLayout.markerRightCenterX, y: cardLayout.markerBottomCenterY },
   ];
-  const markerSizeInImagePixels = 7 * qrSourceWidth / (88 * moduleCount / (moduleCount + 4));
+  const markerSizeInImagePixels = cardLayout.markerSize * qrSourceWidth /
+    (cardLayout.qrSize * moduleCount / (moduleCount + 4));
   const markerMatches = markers.map(({ x, y }) => locateDarkSquare(
     imageData,
     mapToSource(qrTransform, { x: x * 4, y: y * 4 }),
@@ -212,8 +216,8 @@ export async function analyzeAnswerGrid(imageData: ImageData, qr: QRCode, payloa
     : qrTransform;
   const sampleAt = (x: number, y: number, radius = 2) => sampleGray(imageData, mapToSource(transform, { x: x * 4, y: y * 4 }), radius);
 
-  const rowStart = 56;
-  const rowEnd = cardHeight - 22;
+  const rowStart = cardLayout.firstRowY;
+  const rowEnd = cardLayout.lastRowY;
   const questionColumnWidth = (tableRight - questionStart) / questionCount;
   const readings = payload.alternativeCounts.map((optionCount, question) => {
     const questionX = questionStart + questionColumnWidth * (question + 0.5);

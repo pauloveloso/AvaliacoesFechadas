@@ -35,6 +35,7 @@ type Question = {
   difficulty: "easy" | "medium" | "hard";
   alternatives_count: number;
   correct_option: number | null;
+  correct_answer: string | null;
   alternatives: { number: number; text: string; is_correct: boolean }[] | null;
   images: { id: string; alt_text: string }[];
   created_at: Date;
@@ -162,6 +163,7 @@ async function QuestionsContent({
               q.created_at,
               count(o.id)::int as alternatives_count,
               max(case when o.is_correct then o.option_number end)::int as correct_option,
+              max(o.content #>> '{0,text}') filter (where o.is_correct) as correct_answer,
               json_agg(json_build_object(
                 'number', o.option_number,
                 'text', o.content #>> '{0,text}',
@@ -396,7 +398,7 @@ async function QuestionsContent({
                       </ul>
                       <div className="question-bank-item-footer">
                         <span>{question.alternatives_count} alternativas</span>
-                        {question.correct_option ? <span>Gabarito: {letters[question.correct_option - 1]}</span> : <span>Sem gabarito</span>}
+                        {question.correct_answer ? <span>Gabarito: {question.correct_answer}</span> : <span>Sem gabarito</span>}
                       </div>
                     </article>
                   ))}

@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { requireUser } from "@/lib/auth/server";
 import { getDatabase } from "@/lib/db";
 import { createExamPackage } from "./actions";
+import { PackageBuilderForm } from "./package-builder";
 
 type SearchParams = Promise<{
   periodId?: string;
@@ -19,7 +20,6 @@ type NamedItem = { id: string; name: string };
 type QuestionType = { id: string; name: string; description: string; alternatives_count: number; easy: number; medium: number; hard: number };
 type PackageRow = { id: string; title: string; version_count: number; question_count: number; total_points: string; created_at: Date; period: string; discipline: string; content: string };
 
-const difficultyLabels = { easy: "Fácil", medium: "Média", hard: "Difícil" };
 const preferredTypeOrder = ["Saída gerada", "Identificar soluções corretas", "Trecho de código", "Identificar erro"];
 
 export default function PackagesPage({ searchParams }: { searchParams: SearchParams }) {
@@ -96,8 +96,6 @@ async function PackagesContent({ searchParams }: { searchParams: SearchParams })
      join public.contents c on c.id = p.content_id
      order by p.created_at desc limit 20`,
   );
-  const defaultPoints = (10 / 4).toFixed(2);
-
   return (
     <AppShell user={user} active="packages" breadcrumb="Pacotes de provas">
       <div className="page-heading">
@@ -161,70 +159,14 @@ async function PackagesContent({ searchParams }: { searchParams: SearchParams })
             </div>
           </div>
 
-          <form action={createExamPackage} className="package-builder-form">
-            <input type="hidden" name="periodId" value={term?.id ?? ""} />
-            <input type="hidden" name="disciplineId" value={discipline?.id ?? ""} />
-            <input type="hidden" name="contentId" value={content.id} />
-
-            <div className="package-builder-top-fields">
-              <label>Nome do pacote
-                <input name="title" type="text" maxLength={120} defaultValue={`${discipline?.name} — ${content.name} · ${term?.name}`} required />
-              </label>
-              <label>Número de versões
-                <select name="versionCount" defaultValue="3">
-                  {Array.from({ length: 30 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
-                </select>
-              </label>
-              <label>Questões por prova
-                <select name="questionCount" defaultValue="4">
-                  {Array.from({ length: 10 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1}</option>)}
-                </select>
-              </label>
-            </div>
-
-            <label className="package-campus-field">Texto do campus no cabeçalho
-              <input name="campusName" type="text" maxLength={180} defaultValue="Campus Januária" required />
-              <span>O PDF ajusta o tamanho da fonte e quebra o texto para caber ao lado da logomarca.</span>
-            </label>
-
-            <label className="package-instructions-field">Instrução específica (opcional)
-              <textarea name="instructions" maxLength={500} rows={2} placeholder="Será impressa junto às instruções básicas da avaliação." />
-              <span>Máximo de 500 caracteres. As instruções básicas de preenchimento do gabarito já serão incluídas.</span>
-            </label>
-
-            <div className="package-slot-heading">
-              <div><strong>Posição</strong><strong>Tipo de questão</strong><strong>Dificuldade</strong><strong>Valor (pontos)</strong></div>
-              <p>Preencha as primeiras posições indicadas em “Questões por prova”. Os valores serão somados para calcular o total da avaliação.</p>
-            </div>
-
-            <div className="package-slot-list">
-              {Array.from({ length: 10 }, (_, index) => {
-                const position = index + 1;
-                const defaultType = questionTypes[index] ?? questionTypes[0];
-                return (
-                  <div className="package-slot-row" key={position}>
-                    <strong className="package-slot-number">Questão {position}</strong>
-                    <select name={`questionType${position}`} aria-label={`Tipo da questão ${position}`} defaultValue={defaultType.id}>
-                      {questionTypes.map((type) => (
-                        <option key={type.id} value={type.id}>
-                          {type.name} · {type.alternatives_count} alt. · média {type.medium}
-                        </option>
-                      ))}
-                    </select>
-                    <select name={`difficulty${position}`} aria-label={`Dificuldade da questão ${position}`} defaultValue="medium">
-                      {Object.entries(difficultyLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                    </select>
-                    <input name={`points${position}`} aria-label={`Valor da questão ${position}`} type="number" min="0.01" max="100" step="0.01" defaultValue={defaultPoints} />
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="package-builder-footer">
-              <p>O sistema prioriza questões diferentes entre versões. Se uma posição tiver menos questões cadastradas do que versões solicitadas, poderá reutilizar algumas.</p>
-              <button type="submit">Montar pacote e gerar PDFs</button>
-            </div>
-          </form>
+          <PackageBuilderForm
+            action={createExamPackage}
+            questionTypes={questionTypes}
+            defaultTitle={`${discipline?.name} — ${content.name} · ${term?.name}`}
+            periodId={term?.id ?? ""}
+            disciplineId={discipline?.id ?? ""}
+            contentId={content.id}
+          />
         </section>
       ) : content ? (
         <section className="empty-state"><h2>Este conteúdo ainda não tem tipos de questão</h2><p>Cadastre os tipos e as questões antes de montar as versões.</p><a className="auth-link-button" href="/categorias">Abrir cadastros</a></section>

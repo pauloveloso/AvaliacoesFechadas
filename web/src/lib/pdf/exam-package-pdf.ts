@@ -4,6 +4,7 @@ import { join } from "node:path";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
 import sharp from "sharp";
+import { answerCardGeometry, getAnswerCardLayout } from "../answer-card-layout";
 
 export type ExamOptionSnapshot = { number: number; text: string; is_correct: boolean };
 export type ExamImageSnapshot = { pathname: string; content_type: string; alt_text: string };
@@ -131,57 +132,72 @@ function drawAnswerCard(
   alternativeCounts: number[],
 ) {
   const alternativeRowCount = Math.max(5, ...alternativeCounts);
-  const cardHeight = Math.max(140, 58 + alternativeRowCount * 11.4);
-  const qrColumnWidth = 122;
+  const cardLayout = getAnswerCardLayout(alternativeRowCount, width);
+  const cardHeight = cardLayout.cardHeight;
+  const qrColumnWidth = answerCardGeometry.qrColumnWidth;
   const dividerX = x + qrColumnWidth;
-  const tableX = dividerX + 12;
-  const tableRight = x + width - 14;
-  const alternativeLabelWidth = 22;
+  const tableX = dividerX + answerCardGeometry.tableGap;
+  const tableRight = x + width - answerCardGeometry.tableRightInset;
+  const alternativeLabelWidth = answerCardGeometry.alternativeLabelWidth;
   const questionStart = tableX + alternativeLabelWidth;
   const questionColumnWidth = (tableRight - questionStart) / questionCount;
-  const firstRowY = y + 56;
-  const lastRowY = y + cardHeight - 22;
+  const firstRowY = y + cardLayout.firstRowY;
+  const lastRowY = y + cardLayout.lastRowY;
   const rowStep = alternativeRowCount > 1
     ? (lastRowY - firstRowY) / (alternativeRowCount - 1)
     : 0;
 
   document.roundedRect(x, y, width, cardHeight, 4)
-    .lineWidth(1.2).fillAndStroke("#ffffff", "#263d30");
-  document.fillColor("#14271e").font("Helvetica-Bold").fontSize(9.5)
+    .lineWidth(1.6).fillAndStroke("#ffffff", "#263d30");
+  document.fillColor("#14271e").font("Helvetica-Bold").fontSize(12)
     .text("CARTÃO DE RESPOSTAS", x + 10, y + 7, { lineBreak: false });
-  document.fillColor("#263d30").font("Helvetica").fontSize(8.3)
-    .text("Pinte completamente uma bolha por questão.", x + 10, y + 19, { lineBreak: false });
-  document.moveTo(x + 1, y + 31).lineTo(x + width - 1, y + 31)
-    .strokeColor("#52675a").lineWidth(0.8).stroke();
-  document.moveTo(dividerX, y + 32).lineTo(dividerX, y + cardHeight - 1)
-    .strokeColor("#52675a").lineWidth(0.8).stroke();
+  document.fillColor("#263d30").font("Helvetica").fontSize(9.5)
+    .text("Pinte completamente uma bolha por questão.", x + 10, y + 23, { lineBreak: false });
+  document.moveTo(x + 1, y + answerCardGeometry.headerDividerY).lineTo(x + width - 1, y + answerCardGeometry.headerDividerY)
+    .strokeColor("#52675a").lineWidth(1.1).stroke();
+  document.moveTo(dividerX, y + answerCardGeometry.headerDividerY + 1).lineTo(dividerX, y + cardHeight - 1)
+    .strokeColor("#52675a").lineWidth(1).stroke();
 
-  const qrSize = 88;
-  const qrY = y + (31 + cardHeight - 8 - qrSize) / 2;
-  document.image(qr, x + (qrColumnWidth - qrSize) / 2, qrY, { width: qrSize, height: qrSize });
+  document.image(qr, x + cardLayout.qrLeft, y + cardLayout.qrTop, {
+    width: cardLayout.qrSize,
+    height: cardLayout.qrSize,
+  });
 
-  document.fillColor("#14271e").font("Helvetica-Bold").fontSize(7.5)
-    .text("ALT.", tableX, y + 37, { width: alternativeLabelWidth, align: "center", lineBreak: false });
+  document.fillColor("#14271e").font("Helvetica-Bold").fontSize(9)
+    .text("ALT.", tableX, y + 47, { width: alternativeLabelWidth, align: "center", lineBreak: false });
   for (let question = 0; question < questionCount; question++) {
-    document.fillColor("#14271e").font("Helvetica-Bold").fontSize(7.5)
-      .text(String(question + 1), questionStart + question * questionColumnWidth, y + 37, {
+    const centerX = questionStart + questionColumnWidth * (question + 0.5);
+    document.circle(centerX, y + 53, 9.5).fill("#e8eeea");
+    document.fillColor("#14271e").font("Helvetica-Bold").fontSize(10)
+      .text(String(question + 1), questionStart + question * questionColumnWidth, y + 47, {
         width: questionColumnWidth,
         align: "center",
         lineBreak: false,
       });
   }
 
-  const markerSize = 7;
-  const markerLeft = questionStart + 2;
-  const markerRight = tableRight - markerSize - 2;
-  const topMarkerY = y + 46;
-  const bottomMarkerY = y + cardHeight - 14;
-  for (const markerX of [markerLeft, markerRight]) {
-    document.rect(markerX, topMarkerY, markerSize, markerSize).fill("#111111");
-    document.rect(markerX, bottomMarkerY, markerSize, markerSize).fill("#111111");
+  for (let alternative = 0; alternative < alternativeRowCount; alternative++) {
+    const rowY = firstRowY + rowStep * alternative;
+    const bandTop = rowY - rowStep / 2;
+    if (alternative % 2 === 0) {
+      document.rect(tableX, bandTop, tableRight - tableX, rowStep).fill("#f0f3f1");
+    }
+    if (alternative > 0) {
+      document.moveTo(tableX, bandTop).lineTo(tableRight, bandTop)
+        .strokeColor("#c5cec8").lineWidth(0.45).stroke();
+    }
   }
 
-  document.fillColor("#14271e").font("Helvetica-Bold").fontSize(8.5);
+  const markerLeft = cardLayout.markerLeftCenterX + x - cardLayout.markerSize / 2;
+  const markerRight = cardLayout.markerRightCenterX + x - cardLayout.markerSize / 2;
+  const topMarkerY = y + answerCardGeometry.markerTopY;
+  const bottomMarkerY = y + cardHeight - answerCardGeometry.markerBottomInset;
+  for (const markerX of [markerLeft, markerRight]) {
+    document.rect(markerX, topMarkerY, cardLayout.markerSize, cardLayout.markerSize).fill("#111111");
+    document.rect(markerX, bottomMarkerY, cardLayout.markerSize, cardLayout.markerSize).fill("#111111");
+  }
+
+  document.fillColor("#14271e").font("Helvetica-Bold").fontSize(10);
   for (let alternative = 0; alternative < alternativeRowCount; alternative++) {
     const rowY = firstRowY + rowStep * alternative;
     document.text(letters[alternative], tableX, rowY - 4.5, {
@@ -192,7 +208,7 @@ function drawAnswerCard(
     for (let question = 0; question < questionCount; question++) {
       if (alternative >= (alternativeCounts[question] ?? 8)) continue;
       const centerX = questionStart + questionColumnWidth * (question + 0.5);
-      document.circle(centerX, rowY, 4.2).lineWidth(0.85).strokeColor("#172c22").stroke();
+      document.circle(centerX, rowY, 5.2).lineWidth(1.15).strokeColor("#111a15").stroke();
     }
   }
 
@@ -227,23 +243,23 @@ function versionHeader(document: PDFKit.PDFDocument, data: ExamPackageSnapshot, 
   const fieldsGap = 14;
   const classX = pageMargin + nameWidth + fieldsGap;
   const classWidth = width - nameWidth - fieldsGap;
-  document.fillColor("#172c26").font("Helvetica-Bold").fontSize(9)
+  document.fillColor("#172c26").font("Helvetica-Bold").fontSize(10.5)
     .text("Nome:", pageMargin, nameY)
-    .moveTo(pageMargin + 31, nameY + 13).lineTo(pageMargin + nameWidth, nameY + 13).strokeColor("#8e9d95").lineWidth(0.6).stroke();
+    .moveTo(pageMargin + 37, nameY + 16).lineTo(pageMargin + nameWidth, nameY + 16).strokeColor("#75877c").lineWidth(1.1).stroke();
   document.text("Turma:", classX, nameY)
-    .moveTo(classX + 37, nameY + 13).lineTo(classX + classWidth, nameY + 13).strokeColor("#8e9d95").lineWidth(0.6).stroke();
+    .moveTo(classX + 44, nameY + 16).lineTo(classX + classWidth, nameY + 16).strokeColor("#75877c").lineWidth(1.1).stroke();
 
-  const instructionY = nameY + 23;
+  const instructionY = nameY + 27;
   const instructionText = "Preencha o cartão de respostas à caneta preta ou azul. Pinte uma bolha por questão.";
-  document.fillColor("#172c26").font("Helvetica-Bold").fontSize(9)
+  document.fillColor("#172c26").font("Helvetica-Bold").fontSize(10.5)
     .text("Instruções: ", pageMargin, instructionY, { width, continued: true, lineBreak: false });
-  document.fillColor("#172c26").font("Helvetica").fontSize(9)
+  document.fillColor("#172c26").font("Helvetica").fontSize(10.5)
     .text(instructionText, { width, lineGap: 1.2 });
   let answerY = document.y + 5;
   if (data.instructions.trim()) {
-    document.fillColor("#172c26").font("Helvetica-Bold").fontSize(9)
+    document.fillColor("#172c26").font("Helvetica-Bold").fontSize(10.5)
       .text(`Instrução específica: `, pageMargin, answerY, { width, continued: true, lineBreak: false });
-    document.fillColor("#172c26").font("Helvetica").fontSize(9)
+    document.fillColor("#172c26").font("Helvetica").fontSize(10.5)
       .text(data.instructions, { width, lineGap: 1.2 });
     answerY = document.y + 5;
   }
@@ -276,44 +292,106 @@ function textHeight(document: PDFKit.PDFDocument, text: string, width: number, f
   return document.heightOfString(text, { width, lineGap: fontSize * 0.12 }) + fontSize * 0.15;
 }
 
-function statementHeight(document: PDFKit.PDFDocument, statement: string, width: number) {
-  return getCodeLines(statement).reduce((total, line) =>
-    total + (line.text.trim() ? textHeight(document, line.text, width, line.code ? "Courier-Bold" : "Helvetica", line.code ? 8 : 9.5) : 2), 0);
+type FlowLine = { text: string; indent: number; font: string; fontSize: number; color: string };
+
+function wrapText(document: PDFKit.PDFDocument, text: string, font: string, fontSize: number, width: number) {
+  document.font(font).fontSize(fontSize);
+  const indentation = text.match(/^\s*/)?.[0] ?? "";
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [""];
+
+  const lines: string[] = [];
+  let current = indentation;
+  for (const word of words) {
+    const candidate = current.trimEnd() ? `${current.trimEnd()} ${word}` : `${current}${word}`;
+    if (current.trimEnd() && document.widthOfString(candidate) > width && current.trim()) {
+      lines.push(current.trimEnd());
+      current = word;
+    } else if (!current.trimEnd() && document.widthOfString(candidate) > width) {
+      lines.push(word);
+      current = "";
+    } else {
+      current = candidate;
+    }
+  }
+  if (current.trim()) lines.push(current.trimEnd());
+  return lines.length ? lines : [""];
 }
 
-function estimateQuestionHeight(document: PDFKit.PDFDocument, question: ExamQuestionSnapshot, width: number) {
-  const alternatives = question.alternatives_snapshot.reduce((total, option) =>
-    total + textHeight(document, option.text, width - 24, "Helvetica", 9.5) + 5, 0);
-  return 25 + statementHeight(document, getStatementText(question), width) + 5 +
-    question.images_snapshot.length * 150 + alternatives + 4;
-}
-
-function drawStatement(document: PDFKit.PDFDocument, statement: string, x: number, width: number) {
-  for (const line of getCodeLines(statement)) {
-    if (!line.text.trim()) {
-      document.moveDown(0.12);
+function buildStatementTextBlocks(document: PDFKit.PDFDocument, question: ExamQuestionSnapshot, width: number) {
+  const blocks: { lines: FlowLine[]; gapAfter: number }[] = [];
+  for (const part of getCodeLines(getStatementText(question))) {
+    if (!part.text.trim()) {
+      blocks.push({ lines: [], gapAfter: 3 });
       continue;
     }
-    const font = line.code ? "Courier-Bold" : "Helvetica";
-    const fontSize = line.code ? 8 : 9.5;
-    document.fillColor(line.code ? "#24352d" : "#25382f").font(font).fontSize(fontSize)
-      .text(line.text, x + (line.code ? 5 : 0), document.y, { width: width - (line.code ? 5 : 0), lineGap: fontSize * 0.12 });
+    const font = part.code ? "Courier-Bold" : "Helvetica";
+    const fontSize = part.code ? 8 : 9.5;
+    const indent = part.code ? Math.min(18, (part.text.match(/^\s*/)?.[0].length ?? 0) * 2.4) + 5 : 0;
+    const wrapped = wrapText(document, part.text, font, fontSize, width - indent);
+    blocks.push({
+      lines: wrapped.map((text, index) => ({
+        text,
+        indent: indent + (index > 0 && part.code ? 4 : 0),
+        font,
+        fontSize,
+        color: part.code ? "#24352d" : "#25382f",
+      })),
+      gapAfter: 0,
+    });
   }
+
+  return blocks;
 }
 
-async function drawImages(document: PDFKit.PDFDocument, images: ExamImageSnapshot[], x: number, width: number) {
+function buildAlternativeTextBlocks(document: PDFKit.PDFDocument, question: ExamQuestionSnapshot, width: number) {
+  const blocks: { lines: FlowLine[]; gapAfter: number }[] = [];
+  for (const option of question.alternatives_snapshot) {
+    const font = "Helvetica";
+    const fontSize = 9.5;
+    const optionText = option.text.trim();
+    const firstPrefix = `${letters[option.number - 1]}.  `;
+    const wrapped = wrapText(document, optionText, font, fontSize, width - 23);
+    blocks.push({
+      lines: wrapped.map((text, index) => ({
+        text: index === 0 ? `${firstPrefix}${text}` : text,
+        indent: index === 0 ? 0 : 23,
+        font,
+        fontSize,
+        color: "#172c22",
+      })),
+      gapAfter: 3,
+    });
+  }
+  return blocks;
+}
+
+function estimateQuestionFlowHeight(document: PDFKit.PDFDocument, question: ExamQuestionSnapshot, width: number) {
+  const blocks = [
+    ...buildStatementTextBlocks(document, question, width),
+    ...buildAlternativeTextBlocks(document, question, width),
+  ];
+  const textHeight = blocks.reduce((total, block) => total +
+    block.lines.reduce((lineTotal, line) => lineTotal + line.fontSize * 1.28, 0) + block.gapAfter, 0);
+  return 35 + textHeight + question.images_snapshot.length * 235;
+}
+
+type PreparedQuestionImage = { buffer: Buffer; altText: string; height: number };
+
+async function prepareImages(images: ExamImageSnapshot[], width: number): Promise<PreparedQuestionImage[]> {
+  const prepared: PreparedQuestionImage[] = [];
   for (const image of images) {
     const stored = await get(image.pathname, { access: "private" });
     if (!stored?.stream || stored.statusCode !== 200) throw new Error("Não foi possível ler uma imagem congelada do pacote.");
     const original = Buffer.from(await new Response(stored.stream).arrayBuffer());
     const rendered = await sharp(original).rotate().resize({ width: Math.floor(width), height: 220, fit: "inside", withoutEnlargement: true }).png().toBuffer();
-    if (image.alt_text) {
-      document.fillColor("#64766b").font("Helvetica-Oblique").fontSize(7.5).text(image.alt_text, x, document.y + 3, { width });
-    }
-    const top = document.y + 4;
-    document.image(rendered, x, top, { fit: [width, 220], align: "center" });
-    document.y = top + Math.min(220, (await sharp(rendered).metadata()).height ?? 180) + 7;
+    prepared.push({
+      buffer: rendered,
+      altText: image.alt_text,
+      height: (await sharp(rendered).metadata()).height ?? 180,
+    });
   }
+  return prepared;
 }
 
 function drawQuestionHeading(document: PDFKit.PDFDocument, question: ExamQuestionSnapshot, x: number, width: number) {
@@ -326,33 +404,26 @@ function drawQuestionHeading(document: PDFKit.PDFDocument, question: ExamQuestio
   document.y = y + 30;
 }
 
-async function drawStudentQuestion(document: PDFKit.PDFDocument, question: ExamQuestionSnapshot, x: number, width: number, allowPageBreak: boolean) {
-  if (allowPageBreak && document.y + estimateQuestionHeight(document, question, width) > document.page.height - pageMargin) {
-    document.addPage();
-  }
-  drawQuestionHeading(document, question, x, width);
-  drawStatement(document, getStatementText(question), x, width);
-  if (question.images_snapshot.length) {
-    document.moveDown(0.2);
-    await drawImages(document, question.images_snapshot, x, width);
-  }
-  document.moveDown(0.15);
-  for (const option of question.alternatives_snapshot) {
-    const text = `${letters[option.number - 1]}.  ${option.text}`;
-    document.fillColor("#172c22").font("Helvetica").fontSize(9.5)
-      .text(text, x, document.y + 2, { width, lineGap: 0.8 });
-    document.moveDown(0.1);
-  }
-  document.moveDown(0.25);
-}
-
 async function drawQuestionsInColumns(document: PDFKit.PDFDocument, questions: ExamQuestionSnapshot[]) {
   const columnGap = 20;
   const contentWidth = document.page.width - pageMargin * 2;
   const columnWidth = (contentWidth - columnGap) / 2;
   const columnX = [pageMargin, pageMargin + columnWidth + columnGap];
-  const bottom = document.page.height - pageMargin;
-  let columnY = [document.y, document.y];
+  const orderedQuestions = [...questions].sort((left, right) => left.position - right.position);
+  let bottom = document.page.height - pageMargin;
+  let column = 0;
+  let pageContentTop = document.y;
+  let cursorY = pageContentTop;
+
+  const continuationColumnHeight = document.page.height - 61 - pageMargin;
+  const minimumFinalPageContent = continuationColumnHeight * 0.6;
+  let tailHeight = 0;
+  let tailStartIndex = orderedQuestions.length - 1;
+  for (let index = orderedQuestions.length - 1; index >= 0; index -= 1) {
+    tailHeight += estimateQuestionFlowHeight(document, orderedQuestions[index], columnWidth);
+    tailStartIndex = index;
+    if (tailHeight >= minimumFinalPageContent) break;
+  }
 
   const drawColumnDivider = (top: number) => {
     document.save();
@@ -364,22 +435,130 @@ async function drawQuestionsInColumns(document: PDFKit.PDFDocument, questions: E
 
   drawColumnDivider(document.y - 2);
 
-  for (const question of questions) {
-    const estimatedHeight = estimateQuestionHeight(document, question, columnWidth);
-    let column = columnY[0] <= columnY[1] ? 0 : 1;
-    if (columnY[column] + estimatedHeight > bottom && columnY[1 - column] + estimatedHeight <= bottom) {
-      column = 1 - column;
-    }
-    if (columnY[column] + estimatedHeight > bottom) {
-      document.addPage();
-      columnY = [document.y, document.y];
-      column = 0;
-      drawColumnDivider(document.y - 2);
+  const startNewPage = () => {
+    document.addPage();
+    column = 0;
+    pageContentTop = document.y;
+    cursorY = pageContentTop;
+    bottom = document.page.height - pageMargin;
+    drawColumnDivider(pageContentTop - 2);
+  };
+
+  const moveToNextColumn = (continuingQuestion?: ExamQuestionSnapshot) => {
+    if (column === 0) {
+      column = 1;
+      cursorY = pageContentTop;
+    } else {
+      startNewPage();
     }
 
-    document.y = columnY[column];
-    await drawStudentQuestion(document, question, columnX[column], columnWidth, false);
-    columnY[column] = document.y + 8;
+    if (continuingQuestion) {
+      document.fillColor("#4f705c").font("Helvetica-Bold").fontSize(8)
+        .text(`QUESTÃO ${continuingQuestion.position} · CONTINUAÇÃO`, columnX[column], cursorY, {
+          width: columnWidth,
+          lineBreak: false,
+        });
+      cursorY += 15;
+      document.y = cursorY;
+    }
+  };
+
+  const drawFlowLines = (lines: FlowLine[], question: ExamQuestionSnapshot) => {
+    let index = 0;
+    while (index < lines.length) {
+      const line = lines[index];
+      const lineHeight = line.fontSize * 1.28;
+      const remainingLines = lines.length - index;
+      const available = bottom - cursorY;
+      const needsTwoLines = remainingLines > 1;
+      if (available < lineHeight || (needsTwoLines && available < lineHeight * 2)) {
+        moveToNextColumn(question);
+        continue;
+      }
+
+      document.fillColor(line.color).font(line.font).fontSize(line.fontSize)
+        .text(line.text, columnX[column] + line.indent, cursorY, {
+          width: columnWidth - line.indent,
+          lineBreak: false,
+        });
+      cursorY += lineHeight;
+      document.y = cursorY;
+      index += 1;
+    }
+  };
+
+  for (const [questionIndex, question] of orderedQuestions.entries()) {
+    if (questionIndex === tailStartIndex && questionIndex > 0) {
+      const remainingPageHeight = bottom - cursorY + (column === 0 ? bottom - pageContentTop : 0);
+      if (tailHeight > remainingPageHeight && cursorY > pageContentTop + 1) startNewPage();
+    }
+    const statementBlocks = buildStatementTextBlocks(document, question, columnWidth);
+    const alternativeBlocks = buildAlternativeTextBlocks(document, question, columnWidth);
+    const firstBodyLines = [...statementBlocks, ...alternativeBlocks].flatMap((block) => block.lines).slice(0, 2);
+    const minimumStartHeight = 30 + firstBodyLines.reduce((total, line) => total + line.fontSize * 1.28, 0) + 8;
+    if (bottom - cursorY < minimumStartHeight) moveToNextColumn();
+
+    document.y = cursorY;
+    drawQuestionHeading(document, question, columnX[column], columnWidth);
+    cursorY = document.y + 2;
+
+    for (const block of statementBlocks) {
+      if (block.lines.length) drawFlowLines(block.lines, question);
+      if (block.gapAfter) {
+        cursorY += block.gapAfter;
+        document.y = cursorY;
+      }
+    }
+
+    const images = await prepareImages(question.images_snapshot, columnWidth);
+    for (const image of images) {
+      const altHeight = image.altText ? textHeight(document, image.altText, columnWidth, "Helvetica-Oblique", 7.5) : 0;
+      const imageBlockHeight = altHeight + image.height + 14;
+      if (bottom - cursorY < imageBlockHeight) moveToNextColumn(question);
+      if (image.altText) {
+        document.fillColor("#64766b").font("Helvetica-Oblique").fontSize(7.5)
+          .text(image.altText, columnX[column], cursorY + 3, { width: columnWidth });
+        cursorY += altHeight + 4;
+      }
+      document.image(image.buffer, columnX[column], cursorY, { fit: [columnWidth, 220], align: "center" });
+      cursorY += image.height + 7;
+      document.y = cursorY;
+    }
+
+    const drawAlternativeBlock = (block: (typeof alternativeBlocks)[number]) => {
+      if (block.lines.length) drawFlowLines(block.lines, question);
+      if (block.gapAfter) {
+        cursorY += block.gapAfter;
+        document.y = cursorY;
+      }
+    };
+    const optionHeights = alternativeBlocks.map((block) =>
+      block.lines.reduce((height, line) => height + line.fontSize * 1.28, 0) + block.gapAfter,
+    );
+    let fittingOptions = 0;
+    let usedHeight = 0;
+    for (const optionHeight of optionHeights) {
+      if (usedHeight + optionHeight > bottom - cursorY) break;
+      usedHeight += optionHeight;
+      fittingOptions += 1;
+    }
+
+    if (fittingOptions > 0 && fittingOptions < alternativeBlocks.length &&
+      (fittingOptions === 1 || alternativeBlocks.length - fittingOptions === 1)) {
+      const firstOptionOnNextColumn = fittingOptions === 1 ? 0 : fittingOptions - 1;
+      for (let index = 0; index < firstOptionOnNextColumn; index += 1) {
+        drawAlternativeBlock(alternativeBlocks[index]);
+      }
+      moveToNextColumn(question);
+      for (let index = firstOptionOnNextColumn; index < alternativeBlocks.length; index += 1) {
+        drawAlternativeBlock(alternativeBlocks[index]);
+      }
+    } else {
+      for (const block of alternativeBlocks) drawAlternativeBlock(block);
+    }
+
+    cursorY += 5;
+    document.y = cursorY;
   }
 }
 
