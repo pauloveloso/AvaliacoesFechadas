@@ -17,7 +17,10 @@ export async function GET(
   if (!uuidPattern.test(packageId)) return new Response("Pacote não encontrado.", { status: 404 });
 
   const documentKind = new URL(request.url).searchParams.get("document") ?? "provas";
-  if (documentKind !== "provas" && documentKind !== "gabaritos") {
+  if (documentKind === "gabaritos") {
+    return new Response("A geração de gabaritos PDF foi removida.", { status: 410 });
+  }
+  if (documentKind !== "provas") {
     return new Response("Documento inválido.", { status: 400 });
   }
 
@@ -79,7 +82,7 @@ export async function GET(
   };
 
   try {
-    const pdf = await createExamPackagePdf(snapshot, documentKind);
+    const pdf = await createExamPackagePdf(snapshot);
     const safeTitle = snapshot.title.replace(/[^\p{L}\p{N} _.-]+/gu, "").trim().replace(/\s+/g, "-");
     const filename = `${safeTitle}-${documentKind}.pdf`;
     return new Response(new Uint8Array(pdf), {

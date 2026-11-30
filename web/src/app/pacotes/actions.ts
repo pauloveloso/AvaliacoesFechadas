@@ -260,5 +260,5 @@ export async function createExamPackage(formData: FormData) {
   if (!packageId) redirectWithError(pageParams, failedMessage);
   revalidatePath("/pacotes");
   revalidatePath("/", "page");
-  redirect(`/pacotes?periodId=${periodId}&disciplineId=${disciplineId}&contentId=${contentId}&createdPackageId=${packageId}&notice=${encodeURIComponent("Pacote criado com as versões e gabaritos congelados.")}`);
+  redirect(`/pacotes?periodId=${periodId}&disciplineId=${disciplineId}&contentId=${contentId}&createdPackageId=${packageId}&notice=${encodeURIComponent("Pacote criado com as questões e os dados de correção congelados.")}`);
 }

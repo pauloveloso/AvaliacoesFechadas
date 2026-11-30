@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { PencilSquareIcon } from "@heroicons/react/24/outline";
 
 import { AppShell } from "@/components/app-shell";
 import { requireUser } from "@/lib/auth/server";
 import { getDatabase } from "@/lib/db";
-import { saveQuestion } from "./actions";
+import { deleteQuestion, saveQuestion } from "./actions";
+import { ConfirmDeleteForm } from "../categorias/delete-confirmation-form";
 import { QuestionContextSelector } from "./question-context-filter";
 import type { QuestionContextOption } from "./question-context-filter";
 
@@ -373,7 +375,27 @@ async function QuestionsContent({
                         <strong>Questão {(currentPage - 1) * pageSize + index + 1}</strong>
                         <div className="question-bank-item-controls">
                           <span>{difficultyLabels[question.difficulty]}</span>
-                          <a href={questionHref({ ...selection, page: currentPage, editQuestionId: question.id })}>Editar</a>
+                          <a
+                            className="catalog-icon-button catalog-edit-icon-button"
+                            href={questionHref({ ...selection, page: currentPage, editQuestionId: question.id })}
+                            aria-label={`Editar questão ${(currentPage - 1) * pageSize + index + 1}`}
+                            title="Editar questão"
+                          >
+                            <PencilSquareIcon aria-hidden="true" />
+                          </a>
+                          <ConfirmDeleteForm
+                            action={deleteQuestion}
+                            fields={{
+                              periodId: selection.periodId,
+                              disciplineId: selection.disciplineId,
+                              contentId: selection.contentId,
+                              questionTypeId: selection.questionTypeId,
+                              questionId: question.id,
+                              page: String(currentPage),
+                            }}
+                            label="Excluir questão"
+                            confirmMessage={`Excluir a questão ${(currentPage - 1) * pageSize + index + 1}? Ela deixará de ser usada em novos pacotes; os pacotes já criados permanecem preservados.`}
+                          />
                         </div>
                       </div>
                       <p className="question-bank-statement">{question.statement}</p>

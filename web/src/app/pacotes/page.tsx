@@ -101,7 +101,7 @@ async function PackagesContent({ searchParams }: { searchParams: SearchParams })
       <div className="page-heading">
         <div className="eyebrow dark">MONTAGEM DE AVALIAÇÕES</div>
         <h1>Pacotes de provas</h1>
-        <p>Monte versões com a mesma estrutura e dificuldade, congele o conteúdo escolhido e baixe as provas e os gabaritos em PDF.</p>
+        <p>Monte versões com a mesma estrutura e dificuldade, congele o conteúdo escolhido e baixe as provas em PDF.</p>
       </div>
 
       {params.notice ? <p className="flash-message" role="status">{params.notice}</p> : null}
@@ -109,10 +109,9 @@ async function PackagesContent({ searchParams }: { searchParams: SearchParams })
 
       {params.createdPackageId && /^[0-9a-f-]{36}$/i.test(params.createdPackageId) ? (
         <section className="package-created-panel" aria-label="Pacote pronto para download">
-          <div><strong>Pacote pronto.</strong><span>Baixe o caderno do aluno e o gabarito do professor.</span></div>
+          <div><strong>Pacote pronto.</strong><span>Baixe o caderno do aluno.</span></div>
           <div className="package-download-links">
             <a href={`/api/pacotes/${params.createdPackageId}/pdf?document=provas`}>Baixar provas PDF</a>
-            <a href={`/api/pacotes/${params.createdPackageId}/pdf?document=gabaritos`}>Baixar gabaritos PDF</a>
           </div>
         </section>
       ) : null}
@@ -175,7 +174,7 @@ async function PackagesContent({ searchParams }: { searchParams: SearchParams })
       <section className="catalog-section package-history-section">
         <div className="catalog-section-heading">
           <span className="catalog-step">{packagesResult.rows.length}</span>
-          <div><h2>Pacotes criados</h2><p>As questões e os gabaritos de cada versão permanecem congelados mesmo que o banco de questões seja editado depois.</p></div>
+          <div><h2>Pacotes criados</h2><p>As questões e os dados de correção de cada versão permanecem congelados mesmo que o banco de questões seja editado depois.</p></div>
         </div>
         {packagesResult.rows.length ? (
           <div className="package-history-list">
@@ -187,7 +186,6 @@ async function PackagesContent({ searchParams }: { searchParams: SearchParams })
                 </div>
                 <div className="package-download-links">
                   <a href={`/api/pacotes/${item.id}/pdf?document=provas`}>Provas PDF</a>
-                  <a href={`/api/pacotes/${item.id}/pdf?document=gabaritos`}>Gabaritos PDF</a>
                 </div>
               </article>
             ))}

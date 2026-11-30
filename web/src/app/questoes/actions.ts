@@ -252,3 +252,49 @@ export async function saveQuestion(formData: FormData) {
     questionId ? "Questão atualizada." : "Questão cadastrada no banco.",
   );
 }
+
+export async function deleteQuestion(formData: FormData) {
+  await requireUser();
+  const periodId = field(formData, "periodId");
+  const disciplineId = field(formData, "disciplineId");
+  const contentId = field(formData, "contentId");
+  const questionTypeId = field(formData, "questionTypeId");
+  const questionId = field(formData, "questionId");
+  const page = field(formData, "page");
+  const params = { periodId, disciplineId, contentId, questionTypeId, page };
+  if (![periodId, disciplineId, contentId, questionTypeId, questionId].every((id) => uuidPattern.test(id))) {
+    await finish({}, "error", "Selecione uma questão e um contexto válidos.");
+  }
+
+  let questionFound = false;
+  try {
+    const result = await getDatabase().query(
+      `update public.questions q
+       set is_active = false
+       from public.question_types qt
+       join public.contents c on c.id = qt.content_id
+       join public.term_disciplines td on td.discipline_id = c.discipline_id
+       where q.id = $1
+         and q.question_type_id = qt.id
+         and qt.id = $2
+         and c.id = $3
+         and c.discipline_id = $4
+         and td.term_id = $5
+         and q.is_active = true
+       returning q.id`,
+      [questionId, questionTypeId, contentId, disciplineId, periodId],
+    );
+    questionFound = Boolean(result.rowCount);
+  } catch {
+    await finish(params, "error", "Não foi possível excluir a questão. Tente novamente.");
+  }
+  if (!questionFound) {
+    await finish(params, "error", "A questão não foi encontrada neste contexto ou já foi excluída.");
+  }
+
+  await finish(
+    { ...params, editQuestionId: undefined },
+    "notice",
+    "Questão excluída do banco. Pacotes já criados permanecem preservados.",
+  );
+}

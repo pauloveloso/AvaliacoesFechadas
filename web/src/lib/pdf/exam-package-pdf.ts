@@ -31,12 +31,10 @@ export type ExamPackageSnapshot = {
   versions: ExamVersionSnapshot[];
 };
 
-type DocumentKind = "provas" | "gabaritos";
 type CodeLine = { text: string; code: boolean };
 
 const pageMargin = 42;
 const letters = "ABCDEFGH";
-const difficultyLabels = { easy: "Fácil", medium: "Média", hard: "Difícil" };
 
 function getStatementText(question: ExamQuestionSnapshot) {
   return question.statement_snapshot.map((segment) => segment.text ?? "").join("");
@@ -151,8 +149,9 @@ function drawAnswerCard(
     .lineWidth(1.6).fillAndStroke("#ffffff", "#263d30");
   document.fillColor("#14271e").font("Helvetica-Bold").fontSize(12)
     .text("CARTÃO DE RESPOSTAS", x + 10, y + 7, { lineBreak: false });
+  const titleWidth = document.widthOfString("CARTÃO DE RESPOSTAS");
   document.fillColor("#263d30").font("Helvetica").fontSize(9.5)
-    .text("Pinte completamente uma bolha por questão.", x + 10, y + 23, { lineBreak: false });
+    .text("Pinte completamente uma bolha por questão.", x + 10 + titleWidth + 10, y + 9, { lineBreak: false });
   document.moveTo(x + 1, y + answerCardGeometry.headerDividerY).lineTo(x + width - 1, y + answerCardGeometry.headerDividerY)
     .strokeColor("#52675a").lineWidth(1.1).stroke();
   document.moveTo(dividerX, y + answerCardGeometry.headerDividerY + 1).lineTo(dividerX, y + cardHeight - 1)
@@ -243,6 +242,8 @@ function versionHeader(document: PDFKit.PDFDocument, data: ExamPackageSnapshot, 
   const fieldsGap = 14;
   const classX = pageMargin + nameWidth + fieldsGap;
   const classWidth = width - nameWidth - fieldsGap;
+  document.roundedRect(pageMargin, nameY - 5, width, 27, 4)
+    .lineWidth(0.8).strokeColor("#75877c").stroke();
   document.fillColor("#172c26").font("Helvetica-Bold").fontSize(10.5)
     .text("Nome:", pageMargin, nameY)
     .moveTo(pageMargin + 37, nameY + 16).lineTo(pageMargin + nameWidth, nameY + 16).strokeColor("#75877c").lineWidth(1.1).stroke();
@@ -296,25 +297,26 @@ type FlowLine = { text: string; indent: number; font: string; fontSize: number; 
 
 function wrapText(document: PDFKit.PDFDocument, text: string, font: string, fontSize: number, width: number) {
   document.font(font).fontSize(fontSize);
-  const indentation = text.match(/^\s*/)?.[0] ?? "";
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return [""];
-
+  const tokens = text.match(/\s+|\S+/g) ?? [];
   const lines: string[] = [];
-  let current = indentation;
-  for (const word of words) {
-    const candidate = current.trimEnd() ? `${current.trimEnd()} ${word}` : `${current}${word}`;
-    if (current.trimEnd() && document.widthOfString(candidate) > width && current.trim()) {
-      lines.push(current.trimEnd());
-      current = word;
-    } else if (!current.trimEnd() && document.widthOfString(candidate) > width) {
-      lines.push(word);
-      current = "";
+  let current = "";
+  let pendingWhitespace = "";
+  for (const token of tokens) {
+    if (/^\s+$/.test(token)) {
+      pendingWhitespace += token;
+      continue;
+    }
+
+    const candidate = `${current}${pendingWhitespace}${token}`;
+    if (current && document.widthOfString(candidate) > width) {
+      lines.push(current);
+      current = token;
     } else {
       current = candidate;
     }
+    pendingWhitespace = "";
   }
-  if (current.trim()) lines.push(current.trimEnd());
+  if (current || pendingWhitespace) lines.push(`${current}${pendingWhitespace}`);
   return lines.length ? lines : [""];
 }
 
@@ -322,17 +324,21 @@ function buildStatementTextBlocks(document: PDFKit.PDFDocument, question: ExamQu
   const blocks: { lines: FlowLine[]; gapAfter: number }[] = [];
   for (const part of getCodeLines(getStatementText(question))) {
     if (!part.text.trim()) {
-      blocks.push({ lines: [], gapAfter: 3 });
+      const blankLineFontSize = part.code ? 8 : 9.5;
+      blocks.push({ lines: [], gapAfter: blankLineFontSize * 1.28 });
       continue;
     }
     const font = part.code ? "Courier-Bold" : "Helvetica";
     const fontSize = part.code ? 8 : 9.5;
-    const indent = part.code ? Math.min(18, (part.text.match(/^\s*/)?.[0].length ?? 0) * 2.4) + 5 : 0;
-    const wrapped = wrapText(document, part.text, font, fontSize, width - indent);
+    const originalIndentation = part.text.match(/^[\t ]*/)?.[0] ?? "";
+    const indentationText = originalIndentation.replace(/\t/g, "    ");
+    const indentation = document.font(font).fontSize(fontSize).widthOfString(indentationText);
+    const content = part.text.slice(originalIndentation.length);
+    const wrapped = wrapText(document, content, font, fontSize, Math.max(1, width - indentation));
     blocks.push({
-      lines: wrapped.map((text, index) => ({
+      lines: wrapped.map((text) => ({
         text,
-        indent: indent + (index > 0 && part.code ? 4 : 0),
+        indent: indentation,
         font,
         fontSize,
         color: part.code ? "#24352d" : "#25382f",
@@ -349,13 +355,16 @@ function buildAlternativeTextBlocks(document: PDFKit.PDFDocument, question: Exam
   for (const option of question.alternatives_snapshot) {
     const font = "Helvetica";
     const fontSize = 9.5;
-    const optionText = option.text.trim();
+    const originalIndentation = option.text.match(/^[\t ]*/)?.[0] ?? "";
+    const indentation = document.font(font).fontSize(fontSize)
+      .widthOfString(originalIndentation.replace(/\t/g, "    "));
+    const optionText = option.text.slice(originalIndentation.length);
     const firstPrefix = `${letters[option.number - 1]}.  `;
-    const wrapped = wrapText(document, optionText, font, fontSize, width - 23);
+    const wrapped = wrapText(document, optionText, font, fontSize, width - 23 - indentation);
     blocks.push({
       lines: wrapped.map((text, index) => ({
         text: index === 0 ? `${firstPrefix}${text}` : text,
-        indent: index === 0 ? 0 : 23,
+        indent: indentation + (index === 0 ? 0 : 23),
         font,
         fontSize,
         color: "#172c22",
@@ -364,16 +373,6 @@ function buildAlternativeTextBlocks(document: PDFKit.PDFDocument, question: Exam
     });
   }
   return blocks;
-}
-
-function estimateQuestionFlowHeight(document: PDFKit.PDFDocument, question: ExamQuestionSnapshot, width: number) {
-  const blocks = [
-    ...buildStatementTextBlocks(document, question, width),
-    ...buildAlternativeTextBlocks(document, question, width),
-  ];
-  const textHeight = blocks.reduce((total, block) => total +
-    block.lines.reduce((lineTotal, line) => lineTotal + line.fontSize * 1.28, 0) + block.gapAfter, 0);
-  return 35 + textHeight + question.images_snapshot.length * 235;
 }
 
 type PreparedQuestionImage = { buffer: Buffer; altText: string; height: number };
@@ -394,6 +393,87 @@ async function prepareImages(images: ExamImageSnapshot[], width: number): Promis
   return prepared;
 }
 
+type QuestionFlowUnit = {
+  question: ExamQuestionSnapshot;
+  kind: "heading" | "line" | "gap" | "image";
+  height: number;
+  line?: FlowLine;
+  image?: PreparedQuestionImage;
+  imageAltHeight?: number;
+  groupId?: string;
+  bodyLinesBefore: number;
+};
+
+async function buildQuestionFlowUnits(
+  document: PDFKit.PDFDocument,
+  questions: ExamQuestionSnapshot[],
+  width: number,
+) {
+  const units: QuestionFlowUnit[] = [];
+  for (const question of questions) {
+    let bodyLines = 0;
+    units.push({ question, kind: "heading", height: 30, bodyLinesBefore: bodyLines });
+
+    const statementBlocks = buildStatementTextBlocks(document, question, width);
+    for (const block of statementBlocks) {
+      for (const line of block.lines) {
+        units.push({
+          question,
+          kind: "line",
+          height: line.fontSize * 1.28,
+          line,
+          bodyLinesBefore: bodyLines,
+        });
+        bodyLines += 1;
+      }
+      if (block.gapAfter) {
+        units.push({ question, kind: "gap", height: block.gapAfter, bodyLinesBefore: bodyLines });
+      }
+    }
+
+    const images = await prepareImages(question.images_snapshot, width);
+    for (const image of images) {
+      const imageAltHeight = image.altText
+        ? textHeight(document, image.altText, width, "Helvetica-Oblique", 7.5)
+        : 0;
+      units.push({
+        question,
+        kind: "image",
+        height: (image.altText ? imageAltHeight + 4 : 0) + image.height + 7,
+        image,
+        imageAltHeight,
+        bodyLinesBefore: bodyLines,
+      });
+      bodyLines += 1;
+    }
+
+    const alternativeBlocks = buildAlternativeTextBlocks(document, question, width);
+    if (alternativeBlocks.length) {
+      units.push({ question, kind: "gap", height: 9.5 * 1.28, bodyLinesBefore: bodyLines });
+    }
+    for (const [optionIndex, block] of alternativeBlocks.entries()) {
+      const groupId = `q${question.position}-option${optionIndex}`;
+      for (const line of block.lines) {
+        units.push({
+          question,
+          kind: "line",
+          height: line.fontSize * 1.28,
+          line,
+          groupId,
+          bodyLinesBefore: bodyLines,
+        });
+        bodyLines += 1;
+      }
+      if (block.gapAfter) {
+        units.push({ question, kind: "gap", height: block.gapAfter, groupId, bodyLinesBefore: bodyLines });
+      }
+    }
+
+    units.push({ question, kind: "gap", height: 5, bodyLinesBefore: bodyLines });
+  }
+  return units;
+}
+
 function drawQuestionHeading(document: PDFKit.PDFDocument, question: ExamQuestionSnapshot, x: number, width: number) {
   const y = document.y;
   document.roundedRect(x, y, width, 23, 4).fillAndStroke("#e4eee7", "#75877c");
@@ -410,245 +490,170 @@ async function drawQuestionsInColumns(document: PDFKit.PDFDocument, questions: E
   const columnWidth = (contentWidth - columnGap) / 2;
   const columnX = [pageMargin, pageMargin + columnWidth + columnGap];
   const orderedQuestions = [...questions].sort((left, right) => left.position - right.position);
-  let bottom = document.page.height - pageMargin;
-  let column = 0;
-  let pageContentTop = document.y;
-  let cursorY = pageContentTop;
+  const units = await buildQuestionFlowUnits(document, orderedQuestions, columnWidth);
+  const firstPageTop = document.y;
+  const continuationTop = 61;
+  const bottom = document.page.height - pageMargin;
+  const continuationHeight = bottom - continuationTop;
+  const firstPageHeight = bottom - firstPageTop;
+  const minFinalPageHeight = continuationHeight * 0.6;
 
-  const continuationColumnHeight = document.page.height - 61 - pageMargin;
-  const minimumFinalPageContent = continuationColumnHeight * 0.6;
-  let tailHeight = 0;
-  let tailStartIndex = orderedQuestions.length - 1;
-  for (let index = orderedQuestions.length - 1; index >= 0; index -= 1) {
-    tailHeight += estimateQuestionFlowHeight(document, orderedQuestions[index], columnWidth);
-    tailStartIndex = index;
-    if (tailHeight >= minimumFinalPageContent) break;
+  const sumHeight = (start: number, end: number) => units.slice(start, end).reduce((sum, unit) => sum + unit.height, 0);
+  const chooseBreak = (start: number, capacity: number, target: number, reserveFinal = false) => {
+    let used = 0;
+    let best = start;
+    let bestCost = Number.POSITIVE_INFINITY;
+    const optionGroupsByQuestion = new Map<number, Set<string>>();
+    const optionTotalsByQuestion = new Map<number, number>();
+    for (let end = start + 1; end <= units.length; end += 1) {
+      const unit = units[end - 1];
+      if (used + unit.height > capacity) break;
+      used += unit.height;
+      if (unit.groupId) {
+        const groups = optionGroupsByQuestion.get(unit.question.position) ?? new Set<string>();
+        groups.add(unit.groupId);
+        optionGroupsByQuestion.set(unit.question.position, groups);
+        optionTotalsByQuestion.set(unit.question.position, unit.question.alternatives_snapshot.length);
+      }
+      const next = units[end];
+      let cost = Math.abs(used - target);
+      if (next && next.question.position === unit.question.position) {
+        cost += 12;
+        if (unit.kind === "heading" || (next.bodyLinesBefore < 2 && next.kind !== "gap")) cost += 95;
+        if (unit.groupId && unit.groupId === next.groupId) cost += 32;
+        let continuationLines = 0;
+        for (let lookahead = end; lookahead < units.length; lookahead += 1) {
+          if (units[lookahead].kind === "heading") break;
+          if (units[lookahead].question.position !== next.question.position) break;
+          if (units[lookahead].kind === "line" || units[lookahead].kind === "image") continuationLines += 1;
+        }
+        if (continuationLines < 2) cost += 220;
+      } else {
+        cost -= 16;
+      }
+      for (const [position, groups] of optionGroupsByQuestion) {
+        if ((optionTotalsByQuestion.get(position) ?? 0) > 1 && groups.size === 1) {
+          cost += 500;
+        }
+      }
+      if (reserveFinal && end < units.length) {
+        const after = sumHeight(end, units.length);
+        if (after < minFinalPageHeight) cost += (minFinalPageHeight - after) * 8;
+      }
+      if (cost < bestCost) { best = end; bestCost = cost; }
+    }
+    return best > start ? best : Math.min(start + 1, units.length);
+  };
+
+  const pages: { start: number; middle: number; end: number; top: number; height: number }[] = [];
+  let unitIndex = 0;
+  let pageNo = 0;
+  while (unitIndex < units.length) {
+    const top = pageNo === 0 ? firstPageTop : continuationTop;
+    const height = bottom - top;
+    const remainingHeight = sumHeight(unitIndex, units.length);
+    const capacityPerColumn = height;
+    const target = remainingHeight <= 2 * capacityPerColumn ? remainingHeight / 2 : capacityPerColumn;
+    const firstEnd = chooseBreak(unitIndex, capacityPerColumn, target, remainingHeight > capacityPerColumn);
+    const afterFirst = sumHeight(firstEnd, units.length);
+    const secondCapacity = capacityPerColumn;
+    let secondEnd = firstEnd;
+    if (firstEnd < units.length) {
+      const secondTarget = afterFirst <= secondCapacity ? afterFirst : secondCapacity;
+      secondEnd = chooseBreak(firstEnd, secondCapacity, secondTarget, afterFirst > secondCapacity);
+    }
+    pages.push({ start: unitIndex, middle: firstEnd, end: secondEnd, top, height });
+    unitIndex = secondEnd;
+    pageNo += 1;
   }
 
-  const drawColumnDivider = (top: number) => {
-    document.save();
-    document.moveTo(pageMargin + columnWidth + columnGap / 2, top)
-      .lineTo(pageMargin + columnWidth + columnGap / 2, bottom)
+  let lastPageBottom = firstPageTop;
+  for (let pageIndex = 0; pageIndex < pages.length; pageIndex += 1) {
+    const plan = pages[pageIndex];
+    if (pageIndex > 0) document.addPage();
+    const isLastPage = pageIndex === pages.length - 1;
+    let maxBottom = plan.top;
+    for (let col = 0; col < 2; col += 1) {
+      const start = col === 0 ? plan.start : plan.middle;
+      const end = col === 0 ? plan.middle : plan.end;
+      if (start >= end) continue;
+      let y = plan.top;
+      const firstUnit = units[start];
+      if (start > 0 && units[start - 1].question.position === firstUnit.question.position) {
+        document.fillColor("#4f705c").font("Helvetica-Bold").fontSize(8)
+          .text(`QUESTÃO ${firstUnit.question.position} · CONTINUAÇÃO`, columnX[col], y, { width: columnWidth, lineBreak: false });
+        y += 15;
+      }
+      for (let index = start; index < end; index += 1) {
+        const unit = units[index];
+        if (unit.kind === "heading") {
+          document.y = y;
+          drawQuestionHeading(document, unit.question, columnX[col], columnWidth);
+          y += 30;
+        } else if (unit.kind === "line" && unit.line) {
+          document.fillColor(unit.line.color).font(unit.line.font).fontSize(unit.line.fontSize)
+            .text(unit.line.text, columnX[col] + unit.line.indent, y, {
+              width: columnWidth - unit.line.indent,
+              lineBreak: false,
+            });
+          y += unit.height;
+        } else if (unit.kind === "image" && unit.image) {
+          if (unit.image.altText) {
+            document.fillColor("#64766b").font("Helvetica-Oblique").fontSize(7.5)
+              .text(unit.image.altText, columnX[col], y + 3, { width: columnWidth });
+            y += unit.imageAltHeight! + 4;
+          }
+          document.image(unit.image.buffer, columnX[col], y, { fit: [columnWidth, 220], align: "center" });
+          y += unit.image.height + 7;
+        } else {
+          y += unit.height;
+        }
+      }
+      maxBottom = Math.max(maxBottom, y);
+    }
+    lastPageBottom = maxBottom;
+    const dividerX = pageMargin + columnWidth + columnGap / 2;
+    const dividerBottom = isLastPage ? maxBottom + 3 : bottom;
+    document.moveTo(dividerX, plan.top - 2).lineTo(dividerX, dividerBottom)
       .strokeColor("#8c9990").lineWidth(0.8).stroke();
-    document.restore();
-  };
-
-  drawColumnDivider(document.y - 2);
-
-  const startNewPage = () => {
-    document.addPage();
-    column = 0;
-    pageContentTop = document.y;
-    cursorY = pageContentTop;
-    bottom = document.page.height - pageMargin;
-    drawColumnDivider(pageContentTop - 2);
-  };
-
-  const moveToNextColumn = (continuingQuestion?: ExamQuestionSnapshot) => {
-    if (column === 0) {
-      column = 1;
-      cursorY = pageContentTop;
-    } else {
-      startNewPage();
-    }
-
-    if (continuingQuestion) {
-      document.fillColor("#4f705c").font("Helvetica-Bold").fontSize(8)
-        .text(`QUESTÃO ${continuingQuestion.position} · CONTINUAÇÃO`, columnX[column], cursorY, {
-          width: columnWidth,
-          lineBreak: false,
-        });
-      cursorY += 15;
-      document.y = cursorY;
-    }
-  };
-
-  const drawFlowLines = (lines: FlowLine[], question: ExamQuestionSnapshot) => {
-    let index = 0;
-    while (index < lines.length) {
-      const line = lines[index];
-      const lineHeight = line.fontSize * 1.28;
-      const remainingLines = lines.length - index;
-      const available = bottom - cursorY;
-      const needsTwoLines = remainingLines > 1;
-      if (available < lineHeight || (needsTwoLines && available < lineHeight * 2)) {
-        moveToNextColumn(question);
-        continue;
-      }
-
-      document.fillColor(line.color).font(line.font).fontSize(line.fontSize)
-        .text(line.text, columnX[column] + line.indent, cursorY, {
-          width: columnWidth - line.indent,
-          lineBreak: false,
-        });
-      cursorY += lineHeight;
-      document.y = cursorY;
-      index += 1;
-    }
-  };
-
-  for (const [questionIndex, question] of orderedQuestions.entries()) {
-    if (questionIndex === tailStartIndex && questionIndex > 0) {
-      const remainingPageHeight = bottom - cursorY + (column === 0 ? bottom - pageContentTop : 0);
-      if (tailHeight > remainingPageHeight && cursorY > pageContentTop + 1) startNewPage();
-    }
-    const statementBlocks = buildStatementTextBlocks(document, question, columnWidth);
-    const alternativeBlocks = buildAlternativeTextBlocks(document, question, columnWidth);
-    const firstBodyLines = [...statementBlocks, ...alternativeBlocks].flatMap((block) => block.lines).slice(0, 2);
-    const minimumStartHeight = 30 + firstBodyLines.reduce((total, line) => total + line.fontSize * 1.28, 0) + 8;
-    if (bottom - cursorY < minimumStartHeight) moveToNextColumn();
-
-    document.y = cursorY;
-    drawQuestionHeading(document, question, columnX[column], columnWidth);
-    cursorY = document.y + 2;
-
-    for (const block of statementBlocks) {
-      if (block.lines.length) drawFlowLines(block.lines, question);
-      if (block.gapAfter) {
-        cursorY += block.gapAfter;
-        document.y = cursorY;
+    if (isLastPage) {
+      const ruleY = Math.min(maxBottom + 9, bottom - 32);
+      const footerY = document.page.height - 28;
+      document.moveTo(pageMargin, ruleY).lineTo(pageMargin + contentWidth, ruleY)
+        .strokeColor("#aab6af").lineWidth(0.55).stroke();
+      const boxTop = ruleY + 7;
+      const boxBottom = footerY - 5;
+      if (boxBottom > boxTop + 8) {
+        document.roundedRect(pageMargin, boxTop, contentWidth, boxBottom - boxTop, 7)
+          .lineWidth(0.8).strokeColor("#52675a").stroke();
       }
     }
-
-    const images = await prepareImages(question.images_snapshot, columnWidth);
-    for (const image of images) {
-      const altHeight = image.altText ? textHeight(document, image.altText, columnWidth, "Helvetica-Oblique", 7.5) : 0;
-      const imageBlockHeight = altHeight + image.height + 14;
-      if (bottom - cursorY < imageBlockHeight) moveToNextColumn(question);
-      if (image.altText) {
-        document.fillColor("#64766b").font("Helvetica-Oblique").fontSize(7.5)
-          .text(image.altText, columnX[column], cursorY + 3, { width: columnWidth });
-        cursorY += altHeight + 4;
-      }
-      document.image(image.buffer, columnX[column], cursorY, { fit: [columnWidth, 220], align: "center" });
-      cursorY += image.height + 7;
-      document.y = cursorY;
-    }
-
-    const drawAlternativeBlock = (block: (typeof alternativeBlocks)[number]) => {
-      if (block.lines.length) drawFlowLines(block.lines, question);
-      if (block.gapAfter) {
-        cursorY += block.gapAfter;
-        document.y = cursorY;
-      }
-    };
-    const optionHeights = alternativeBlocks.map((block) =>
-      block.lines.reduce((height, line) => height + line.fontSize * 1.28, 0) + block.gapAfter,
-    );
-    let fittingOptions = 0;
-    let usedHeight = 0;
-    for (const optionHeight of optionHeights) {
-      if (usedHeight + optionHeight > bottom - cursorY) break;
-      usedHeight += optionHeight;
-      fittingOptions += 1;
-    }
-
-    if (fittingOptions > 0 && fittingOptions < alternativeBlocks.length &&
-      (fittingOptions === 1 || alternativeBlocks.length - fittingOptions === 1)) {
-      const firstOptionOnNextColumn = fittingOptions === 1 ? 0 : fittingOptions - 1;
-      for (let index = 0; index < firstOptionOnNextColumn; index += 1) {
-        drawAlternativeBlock(alternativeBlocks[index]);
-      }
-      moveToNextColumn(question);
-      for (let index = firstOptionOnNextColumn; index < alternativeBlocks.length; index += 1) {
-        drawAlternativeBlock(alternativeBlocks[index]);
-      }
-    } else {
-      for (const block of alternativeBlocks) drawAlternativeBlock(block);
-    }
-
-    cursorY += 5;
-    document.y = cursorY;
   }
+  document.y = lastPageBottom;
 }
 
-function keyHeader(document: PDFKit.PDFDocument, data: ExamPackageSnapshot, version: ExamVersionSnapshot) {
-  const width = document.page.width - pageMargin * 2;
-  document.fillColor("#276b53").font("Helvetica-Bold").fontSize(8).text("AVALIA · GABARITO DO PROFESSOR", pageMargin, pageMargin, { width });
-  document.fillColor("#172c26").font("Helvetica-Bold").fontSize(17).text(data.title, pageMargin, document.y + 5, { width });
-  document.fillColor("#53665b").font("Helvetica").fontSize(8.5)
-    .text(`${data.discipline}  ·  ${data.content}  ·  ${data.period}  ·  Versão ${version.version_label}`, pageMargin, document.y + 3, { width });
-  document.y += 18;
-}
-
-function drawAnswerKey(document: PDFKit.PDFDocument, data: ExamPackageSnapshot, version: ExamVersionSnapshot, skipPageHeader: { value: boolean }) {
-  const width = document.page.width - pageMargin * 2;
-  keyHeader(document, data, version);
-  document.roundedRect(pageMargin, document.y, width, 30, 4).fillAndStroke("#eff6f1", "#dbe9df");
-  const summaryY = document.y;
-  document.fillColor("#1e5944").font("Helvetica-Bold").fontSize(8).text("QUESTÃO", pageMargin + 10, summaryY + 10, { width: 60 });
-  const answerStart = pageMargin + 78;
-  const answerWidth = (width - 230) / Math.max(1, version.questions.length);
-  for (const question of version.questions) {
-    const answer = question.alternatives_snapshot.find((option) => option.is_correct);
-    document.fillColor("#172c26").font("Helvetica-Bold").fontSize(10)
-      .text(`${question.position}. ${answer ? letters[answer.number - 1] : "—"}`, answerStart + (question.position - 1) * answerWidth, summaryY + 9, { width: answerWidth, align: "center", lineBreak: false });
-  }
-  document.fillColor("#53665b").font("Helvetica").fontSize(8).text(`Total: ${formatPoints(data.total_points)} pontos`, pageMargin + width - 140, summaryY + 10, { width: 130, align: "right" });
-  document.y += 43;
-
-  for (const question of version.questions) {
-    const correct = question.alternatives_snapshot.find((option) => option.is_correct);
-    const explanation = question.explanation_snapshot?.trim();
-    const estimate = 26 + (explanation ? textHeight(document, explanation, width - 18, "Helvetica", 8.5) : 0) + 8;
-    if (document.y + estimate > document.page.height - pageMargin) {
-      skipPageHeader.value = true;
-      document.addPage();
-      skipPageHeader.value = false;
-      keyHeader(document, data, version);
-      document.fillColor("#7a8a80").font("Helvetica-Oblique").fontSize(8).text("Continuação do gabarito", pageMargin, document.y, { width });
-      document.moveDown(1);
-    }
-    document.fillColor("#1e5944").font("Helvetica-Bold").fontSize(10)
-      .text(`Questão ${question.position} · ${correct ? letters[correct.number - 1] : "sem gabarito"} · ${formatPoints(question.points)} pontos`, pageMargin, document.y, { width });
-    document.moveDown(0.25);
-    document.fillColor("#53665b").font("Helvetica").fontSize(8)
-      .text(difficultyLabels[question.difficulty], pageMargin, document.y, { width });
-    if (explanation) {
-      document.moveDown(0.35);
-      document.fillColor("#34473e").font("Helvetica").fontSize(9).text(explanation, pageMargin + 8, document.y, { width: width - 8, lineGap: 1.2 });
-    }
-    document.moveDown(0.9);
-  }
-}
-
-export async function createExamPackagePdf(data: ExamPackageSnapshot, kind: DocumentKind) {
-  const { document, result } = makeDocument(`${data.title} · ${kind}`);
-  const logo = kind === "provas"
-    ? await readFile(join(process.cwd(), "public/branding/ifnmg-horizontal.png"))
-    : null;
-  const qrCodes = kind === "provas"
-    ? await Promise.all(data.versions.map((version) => QRCode.toBuffer(
+export async function createExamPackagePdf(data: ExamPackageSnapshot) {
+  const { document, result } = makeDocument(`${data.title} · provas`);
+  const logo = await readFile(join(process.cwd(), "public/branding/ifnmg-horizontal.png"));
+  const qrCodes = await Promise.all(data.versions.map((version) => QRCode.toBuffer(
       buildOfflineQrPayload(version),
       { errorCorrectionLevel: "H", margin: 2, width: 512 },
-    )))
-    : [];
+    )));
   const skipPageHeader = { value: false };
   document.on("pageAdded", () => {
     drawPageFooter(document);
-    if (kind === "provas" && !skipPageHeader.value) continuationHeader(document, data);
+    if (!skipPageHeader.value) continuationHeader(document, data);
   });
   drawPageFooter(document);
 
-  if (kind === "provas") {
-    for (const [index, version] of data.versions.entries()) {
-      if (index > 0) {
-        skipPageHeader.value = true;
-        document.addPage();
-        skipPageHeader.value = false;
-      }
-      versionHeader(document, data, logo!, qrCodes[index], version);
-      await drawQuestionsInColumns(document, version.questions);
+  for (const [index, version] of data.versions.entries()) {
+    if (index > 0) {
+      skipPageHeader.value = true;
+      document.addPage();
+      skipPageHeader.value = false;
     }
-  } else {
-    for (const [index, version] of data.versions.entries()) {
-      if (index > 0) {
-        skipPageHeader.value = true;
-        document.addPage();
-        skipPageHeader.value = false;
-      }
-      drawAnswerKey(document, data, version, skipPageHeader);
-    }
+    versionHeader(document, data, logo, qrCodes[index], version);
+    await drawQuestionsInColumns(document, version.questions);
   }
 
   document.end();

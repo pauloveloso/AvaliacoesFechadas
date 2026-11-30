@@ -326,8 +326,8 @@ a.catalog-item:hover { border-color: #b8d3c0; background: #fbfefb; }
 .question-bank-item-heading, .question-bank-item-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .question-bank-item-heading strong { font-size: 15px; }
 .question-bank-item-heading span, .question-bank-item-footer { color: #72817a; font-size: 13px; }
-.question-bank-item-controls { display: inline-flex; align-items: center; gap: 12px; }
-.question-bank-item-controls a { color: var(--green); font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.question-bank-item-controls { display: inline-flex; align-items: center; gap: 7px; }
+.question-bank-item-controls > span { margin-right: 5px; }
 .question-bank-statement { margin-top: 12px; color: #34473e; font-size: 15px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .question-bank-alternatives { display: grid; gap: 6px; padding: 0; margin: 11px 0 0; list-style: none; }
 .question-bank-alternatives li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; color: #53665b; font-size: 14px; line-height: 1.5; }
