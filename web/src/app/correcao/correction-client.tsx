@@ -8,6 +8,7 @@ import { parseCorrectionQrPayload, type CorrectionQrPayload } from "@/lib/correc
 
 type ScanState = "empty" | "processing" | "complete";
 type CameraStatus = "idle" | "requesting" | "scanning" | "move-closer" | "align-card" | "capturing";
+type CameraZoomRange = { min: number; max: number; step: number };
 
 const letters = "ABCDEFGH";
 
@@ -80,6 +81,8 @@ export function CorrectionClient() {
   const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
   const [cameraError, setCameraError] = useState("");
   const [cameraMessage, setCameraMessage] = useState("");
+  const [cameraZoomRange, setCameraZoomRange] = useState<CameraZoomRange | null>(null);
+  const [cameraZoom, setCameraZoom] = useState(1);
   const [error, setError] = useState("");
   const [photoUrl, setPhotoUrl] = useState("");
   const [photoName, setPhotoName] = useState("");
@@ -100,6 +103,7 @@ export function CorrectionClient() {
     setCameraStream(null);
     setCameraStatus("idle");
     setCameraMessage("");
+    setCameraZoomRange(null);
   }
 
   useEffect(() => () => {
@@ -188,6 +192,19 @@ export function CorrectionClient() {
       });
       cameraStreamRef.current = stream;
       setCameraStream(stream);
+      const track = stream.getVideoTracks()[0];
+      const capabilities = track && typeof track.getCapabilities === "function"
+        ? track.getCapabilities() as MediaTrackCapabilities & { zoom?: CameraZoomRange }
+        : undefined;
+      const zoomRange = capabilities?.zoom;
+      if (zoomRange && zoomRange.max > zoomRange.min) {
+        const initialZoom = Math.min(zoomRange.max, Math.max(zoomRange.min, 1));
+        setCameraZoomRange(zoomRange);
+        setCameraZoom(initialZoom);
+      } else {
+        setCameraZoomRange(null);
+        setCameraZoom(1);
+      }
       setCameraStatus("scanning");
       setCameraMessage("Aponte para o cartão inteiro. A captura será automática quando o QR e as quatro marcas estiverem alinhados.");
     } catch (caught) {
@@ -197,6 +214,19 @@ export function CorrectionClient() {
       setCameraError(cameraException === "NotAllowedError"
         ? "O acesso à câmera foi negado. Permita o uso da câmera ou envie uma foto."
         : "Não foi possível iniciar a câmera. Confira a permissão ou envie uma foto.");
+    }
+  }
+
+  async function changeCameraZoom(value: number) {
+    setCameraZoom(value);
+    const track = cameraStreamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+    try {
+      await track.applyConstraints({
+        advanced: [{ zoom: value } as MediaTrackConstraintSet],
+      });
+    } catch {
+      setCameraMessage("O zoom não está disponível nesta câmera. Aproxime o celular do cartão.");
     }
   }
 
@@ -345,7 +375,7 @@ export function CorrectionClient() {
 
   return (
     <div className="correction-workspace">
-      <section className="catalog-section correction-upload-card">
+      <section className={`catalog-section correction-upload-card${cameraStream ? " camera-active" : ""}`}>
         <div className="catalog-section-heading">
           <span className="catalog-step">1</span>
           <div>
@@ -374,9 +404,28 @@ export function CorrectionClient() {
           <div className="correction-camera-preview" aria-label="Prévia da câmera">
             <video ref={videoRef} autoPlay muted playsInline />
             <div className="correction-camera-guide" aria-hidden="true" />
+            <div className="correction-camera-overlay">
+              {cameraZoomRange ? (
+                <label className="correction-camera-zoom">
+                  <span>Zoom <strong>{cameraZoom.toFixed(1)}×</strong></span>
+                  <input
+                    type="range"
+                    min={cameraZoomRange.min}
+                    max={cameraZoomRange.max}
+                    step={cameraZoomRange.step || 0.1}
+                    value={cameraZoom}
+                    onChange={(event) => void changeCameraZoom(Number(event.target.value))}
+                    aria-label="Ajustar zoom da câmera"
+                  />
+                </label>
+              ) : null}
+              {cameraMessage ? <p className="correction-camera-status" role="status">{cameraMessage}</p> : null}
+              <button className="correction-camera-button secondary correction-camera-stop" type="button" onClick={stopCamera}>
+                Parar câmera
+              </button>
+            </div>
           </div>
         ) : null}
-        {cameraMessage ? <p className="correction-camera-status" role="status">{cameraMessage}</p> : null}
         {cameraError ? <p className="flash-message error correction-error" role="alert">{cameraError}</p> : null}
         {photoName ? <span className="correction-photo-name">{photoName}</span> : null}
         {error ? <p className="flash-message error correction-error" role="alert">{error}</p> : null}

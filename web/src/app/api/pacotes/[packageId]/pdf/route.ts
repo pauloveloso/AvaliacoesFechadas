@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { requireUser } from "@/lib/auth/server";
 import { getDatabase } from "@/lib/db";
 import { createExamPackagePdf, type ExamPackageSnapshot, type ExamQuestionSnapshot } from "@/lib/pdf/exam-package-pdf";
@@ -93,7 +94,15 @@ export async function GET(
         "X-Content-Type-Options": "nosniff",
       },
     });
-  } catch {
-    return new Response("Não foi possível gerar este PDF. Verifique se o armazenamento de imagens está configurado.", { status: 503 });
+  } catch (error) {
+    const errorCode = randomUUID().slice(0, 8).toUpperCase();
+    console.error("Falha ao gerar PDF do pacote.", {
+      errorCode,
+      packageId,
+      error: error instanceof Error
+        ? { name: error.name, message: error.message, stack: error.stack }
+        : error,
+    });
+    return new Response(`Não foi possível gerar este PDF. Código do erro: ${errorCode}.`, { status: 503 });
   }
 }

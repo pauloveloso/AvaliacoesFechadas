@@ -479,6 +479,8 @@ a.catalog-item:hover { border-color: #b8d3c0; background: #fbfefb; }
 .correction-camera-preview { position: relative; width: 100%; max-width: 720px; overflow: hidden; margin-top: 16px; border: 1px solid #263d30; border-radius: 10px; background: #101613; }
 .correction-camera-preview video { display: block; width: 100%; max-height: 66vh; object-fit: contain; }
 .correction-camera-guide { position: absolute; top: 50%; left: 50%; width: 90%; aspect-ratio: 3.08 / 1; transform: translate(-50%, -50%); border: 2px solid #fff; border-radius: 8px; box-shadow: 0 0 0 999px #0005; pointer-events: none; }
+.correction-upload-card.camera-active > .correction-capture-actions { display: none; }
+.correction-camera-overlay { position: absolute; right: 0; bottom: 0; left: 0; display: grid; gap: 12px; padding: 22px 18px 16px; color: #fff; background: linear-gradient(transparent, #07100ddd 18%, #07100df2); }
 .correction-camera-status { margin-top: 10px; color: #52675a; font-size: 14px; line-height: 1.5; }
 .correction-photo-name { display: inline-block; margin-left: 12px; color: #617268; font-size: 13px; overflow-wrap: anywhere; }
 .correction-error { margin-top: 14px; }
@@ -517,6 +519,16 @@ a.catalog-item:hover { border-color: #b8d3c0; background: #fbfefb; }
   .correction-answer-row { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 560px) {
+  .correction-upload-card.camera-active > .catalog-section-heading { display: none; }
+  .correction-upload-card.camera-active .correction-camera-preview { position: fixed; inset: 0; z-index: 1000; display: flex; width: 100vw; max-width: none; height: 100vh; height: 100dvh; align-items: center; justify-content: center; margin: 0; border: 0; border-radius: 0; }
+  .correction-upload-card.camera-active .correction-camera-preview video { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+  .correction-upload-card.camera-active .correction-camera-guide { width: min(94vw, 680px); border-width: 3px; border-radius: 12px; box-shadow: 0 0 0 999px #0004; }
+  .correction-camera-overlay { padding: 22px 18px max(20px, env(safe-area-inset-bottom)); }
+  .correction-camera-status { margin: 0; color: #fff; font-size: 16px; line-height: 1.4; text-align: center; text-shadow: 0 1px 3px #000; }
+  .correction-camera-zoom { display: grid; gap: 5px; width: min(100%, 420px); justify-self: center; color: #fff; font-size: 14px; }
+  .correction-camera-zoom > span { display: flex; justify-content: space-between; }
+  .correction-camera-zoom input { width: 100%; accent-color: #b8e2c8; }
+  .correction-camera-stop { width: min(100%, 420px); justify-self: center; color: #173b2a !important; }
   .correction-camera-button { width: 100%; }
   .correction-file-button { width: 100%; }
   .correction-photo-name { display: block; margin: 10px 0 0; }
