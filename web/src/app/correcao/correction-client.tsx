@@ -94,6 +94,7 @@ export function CorrectionClient() {
   const [studentName, setStudentName] = useState("");
   const previousUrl = useRef("");
   const videoRef = useRef<HTMLVideoElement>(null);
+  const cameraFileInputRef = useRef<HTMLInputElement>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const processFileRef = useRef<(file: File) => Promise<void>>(async () => undefined);
 
@@ -411,6 +412,15 @@ export function CorrectionClient() {
         {cameraStream ? (
           <div className="correction-camera-preview" aria-label="Prévia da câmera">
             <video ref={videoRef} autoPlay muted playsInline />
+            <header className="correction-camera-header">
+              <button className="correction-camera-close" type="button" onClick={stopCamera} aria-label="Fechar leitor">×</button>
+              <span className="correction-camera-brand">avalia<span>.</span></span>
+              <span className="correction-camera-header-spacer" aria-hidden="true" />
+            </header>
+            <div className="correction-camera-instructions">
+              <h2>Aponte para o cartão de respostas</h2>
+              <p>Enquadre o QR, as bolhas e as quatro marcas pretas.</p>
+            </div>
             <div className="correction-camera-guide" aria-hidden="true" />
             <div className="correction-camera-overlay">
               {cameraZoomRange ? (
@@ -428,10 +438,22 @@ export function CorrectionClient() {
                 </label>
               ) : null}
               {cameraMessage ? <p className="correction-camera-status" role="status">{cameraMessage}</p> : null}
-              <button className="correction-camera-button secondary correction-camera-stop" type="button" onClick={stopCamera}>
-                Parar câmera
-              </button>
+              <div className="correction-camera-footer">
+                <span>Leitura automática</span>
+                <button className="correction-camera-upload" type="button" onClick={() => cameraFileInputRef.current?.click()} disabled={scanState === "processing"}>
+                  <span aria-hidden="true">▧</span> Carregar imagem
+                </button>
+              </div>
             </div>
+            <input
+              ref={cameraFileInputRef}
+              className="correction-camera-file-picker"
+              type="file"
+              accept="image/*"
+              onChange={processPhoto}
+              disabled={scanState === "processing"}
+              aria-label="Carregar imagem do cartão"
+            />
           </div>
         ) : null}
         {cameraError ? <p className="flash-message error correction-error" role="alert">{cameraError}</p> : null}
