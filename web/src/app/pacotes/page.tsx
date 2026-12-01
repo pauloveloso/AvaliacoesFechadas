@@ -4,14 +4,16 @@ import { connection } from "next/server";
 import { AppShell } from "@/components/app-shell";
 import { requireUser } from "@/lib/auth/server";
 import { getDatabase } from "@/lib/db";
-import { createExamPackage } from "./actions";
+import { createExamPackage, deleteExamPackage, updateExamPackageTitle } from "./actions";
 import { PackageBuilderForm } from "./package-builder";
+import { ConfirmDeleteForm } from "../categorias/delete-confirmation-form";
 
 type SearchParams = Promise<{
   periodId?: string;
   disciplineId?: string;
   contentId?: string;
   createdPackageId?: string;
+  editPackageId?: string;
   notice?: string;
   error?: string;
 }>;
@@ -181,11 +183,38 @@ async function PackagesContent({ searchParams }: { searchParams: SearchParams })
             {packagesResult.rows.map((item) => (
               <article className="package-history-item" key={item.id}>
                 <div>
-                  <strong>{item.title}</strong>
+                  {params.editPackageId === item.id ? (
+                    <form className="package-history-title-form" action={updateExamPackageTitle}>
+                      <input type="hidden" name="packageId" value={item.id} />
+                      <label className="visually-hidden" htmlFor={`package-title-${item.id}`}>Nome do pacote</label>
+                      <input id={`package-title-${item.id}`} name="title" defaultValue={item.title} maxLength={120} required autoFocus />
+                      <button type="submit">Salvar</button>
+                      <a href="/pacotes">Cancelar</a>
+                    </form>
+                  ) : <strong>{item.title}</strong>}
                   <span>{item.period} · {item.discipline} · {item.content} · {item.version_count} versões · {item.question_count} questões · Total {Number(item.total_points).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} pontos</span>
                 </div>
-                <div className="package-download-links">
-                  <a href={`/api/pacotes/${item.id}/pdf?document=provas`}>Provas PDF</a>
+                <div className="package-history-actions">
+                  <a className="package-download-link" href={`/api/pacotes/${item.id}/pdf?document=provas`}>Provas PDF</a>
+                  <div className="package-history-icon-controls">
+                    <a
+                      className="catalog-icon-button catalog-edit-icon-button"
+                      href={`/pacotes?editPackageId=${item.id}`}
+                      aria-label={`Editar nome do pacote ${item.title}`}
+                      title="Editar nome do pacote"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+                        <path d="m16.862 4.487 2.651 2.651M18.3 3.1a1.875 1.875 0 0 1 2.65 2.65L9.4 17.3l-4.1 1.2 1.2-4.1L18.3 3.1Z" />
+                        <path d="M13.5 19.5h7.5" />
+                      </svg>
+                    </a>
+                    <ConfirmDeleteForm
+                      action={deleteExamPackage}
+                      fields={{ packageId: item.id }}
+                      confirmMessage={`Excluir o pacote “${item.title}” e todos os dados das suas versões?`}
+                      label={`Excluir pacote ${item.title}`}
+                    />
+                  </div>
                 </div>
               </article>
             ))}

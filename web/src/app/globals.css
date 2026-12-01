@@ -328,6 +328,8 @@ a.catalog-item:hover { border-color: #b8d3c0; background: #fbfefb; }
 .question-bank-item-heading span, .question-bank-item-footer { color: #72817a; font-size: 13px; }
 .question-bank-item-controls { display: inline-flex; align-items: center; gap: 7px; }
 .question-bank-item-controls > span { margin-right: 5px; }
+.question-bank-item-controls > a.catalog-edit-icon-button { display: inline-flex; width: 36px; height: 36px; flex: 0 0 36px; align-items: center; justify-content: center; padding: 0; border: 1px solid #c8dfd0; border-radius: 8px; color: var(--green-dark); background: #eaf4ed; }
+.question-bank-item-controls > a.catalog-edit-icon-button svg { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .question-bank-statement { margin-top: 12px; color: #34473e; font-size: 15px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .question-bank-alternatives { display: grid; gap: 6px; padding: 0; margin: 11px 0 0; list-style: none; }
 .question-bank-alternatives li { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; color: #53665b; font-size: 14px; line-height: 1.5; }
@@ -374,6 +376,23 @@ a.catalog-item:hover { border-color: #b8d3c0; background: #fbfefb; }
 .package-history-item > div:first-child { display: grid; gap: 5px; min-width: 0; }
 .package-history-item strong { color: #304b3c; font-size: 14px; }
 .package-history-item span { color: #718078; font-size: 12px; line-height: 1.5; }
+.package-history-actions { display: flex; align-items: center; gap: 7px; }
+.package-history-actions > .package-download-link { display: inline-flex; min-height: 39px; align-items: center; justify-content: center; padding: 8px 12px; border: 1px solid #cfe0d4; border-radius: 8px; color: var(--green-dark); background: white; font-size: 13px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.package-history-actions > .package-download-link:hover { background: #f0f8f2; }
+.package-history-icon-controls { display: flex; align-items: center; gap: 7px; }
+.package-history-icon-controls .catalog-item-action-form { display: inline-flex; margin: 0; }
+.package-history-icon-controls .catalog-icon-button { box-sizing: border-box; appearance: none; display: inline-flex; width: 40px; min-width: 40px; max-width: 40px; height: 40px; min-height: 40px; max-height: 40px; flex: 0 0 40px; align-items: center; justify-content: center; margin: 0; padding: 0; border: 1px solid #c8dfd0; border-radius: 8px; font-size: 0; line-height: 1; cursor: pointer; }
+.package-history-icon-controls .catalog-edit-icon-button { color: var(--green-dark); background: #eaf4ed; text-decoration: none; }
+.package-history-icon-controls .catalog-edit-icon-button:hover { border-color: #b8d3c0; background: #dfede3; }
+.package-history-icon-controls .catalog-delete-icon-button { border-color: #f0d8d5; color: #a13c38; background: #fff4f3; }
+.package-history-icon-controls .catalog-delete-icon-button:hover { border-color: #e8c1bc; color: #852f2c; background: #fce9e7; }
+.package-history-icon-controls .catalog-icon-button svg { display: block; width: 22px; min-width: 22px; max-width: 22px; height: 22px; min-height: 22px; max-height: 22px; flex: 0 0 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.package-history-icon-controls .catalog-delete-icon-button svg { stroke-width: 2; }
+.package-history-title-form { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.package-history-title-form input[name="title"] { width: min(360px, 100%); min-width: 190px; min-height: 38px; padding: 7px 10px; border: 1px solid #cbdcd0; border-radius: 7px; color: var(--ink); font: 600 14px var(--font-body); }
+.package-history-title-form button, .package-history-title-form a { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; padding: 7px 10px; border: 1px solid #cfe0d4; border-radius: 7px; color: var(--green-dark); background: white; font: 600 13px var(--font-body); text-decoration: none; cursor: pointer; }
+.package-history-title-form button { color: white; background: var(--green); }
+.package-history-title-form .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 @media (min-width: 1500px) {
   .content { padding-top: 55px; }

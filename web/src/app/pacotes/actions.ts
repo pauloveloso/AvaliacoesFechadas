@@ -262,3 +262,67 @@ export async function createExamPackage(formData: FormData) {
   revalidatePath("/", "page");
   redirect(`/pacotes?periodId=${periodId}&disciplineId=${disciplineId}&contentId=${contentId}&createdPackageId=${packageId}&notice=${encodeURIComponent("Pacote criado com as questões e os dados de correção congelados.")}`);
 }
+
+export async function updateExamPackageTitle(formData: FormData) {
+  await requireUser();
+  const packageId = getField(formData, "packageId");
+  const title = getField(formData, "title").slice(0, 120);
+  if (!uuidPattern.test(packageId) || !title) {
+    redirect(`/pacotes?error=${encodeURIComponent("Informe um nome válido para o pacote.")}`);
+  }
+
+  let updated = false;
+  try {
+    const result = await getDatabase().query(
+      "update public.exam_packages set title = $2 where id = $1 returning id",
+      [packageId, title],
+    );
+    updated = Boolean(result.rowCount);
+  } catch {
+    redirect(`/pacotes?error=${encodeURIComponent("Não foi possível atualizar o nome do pacote.")}`);
+  }
+  if (!updated) redirect(`/pacotes?error=${encodeURIComponent("O pacote não foi encontrado.")}`);
+  revalidatePath("/pacotes");
+  revalidatePath("/", "page");
+  redirect(`/pacotes?notice=${encodeURIComponent("Nome do pacote atualizado.")}`);
+}
+
+export async function deleteExamPackage(formData: FormData) {
+  await requireUser();
+  const packageId = getField(formData, "packageId");
+  if (!uuidPattern.test(packageId)) {
+    redirect(`/pacotes?error=${encodeURIComponent("Selecione um pacote válido.")}`);
+  }
+
+  const pool = getDatabase();
+  const client = await pool.connect();
+  let imagePaths: string[] = [];
+  let deleted = false;
+  try {
+    await client.query("begin");
+    const paths = await client.query<{ pathname: string }>(
+      `select distinct image->>'pathname' as pathname
+       from public.exam_versions v
+       join public.exam_version_questions q on q.version_id = v.id
+       cross join lateral jsonb_array_elements(q.images_snapshot) as image
+       where v.package_id = $1 and image->>'pathname' is not null`,
+      [packageId],
+    );
+    imagePaths = paths.rows.map((row) => row.pathname);
+    const result = await client.query("delete from public.exam_packages where id = $1 returning id", [packageId]);
+    deleted = Boolean(result.rowCount);
+    if (deleted) await client.query("commit");
+    else await client.query("rollback");
+  } catch {
+    await client.query("rollback").catch(() => undefined);
+    client.release();
+    redirect(`/pacotes?error=${encodeURIComponent("Não foi possível excluir o pacote.")}`);
+  }
+  client.release();
+
+  if (!deleted) redirect(`/pacotes?error=${encodeURIComponent("O pacote não foi encontrado.")}`);
+  if (imagePaths.length) await del(imagePaths).catch(() => undefined);
+  revalidatePath("/pacotes");
+  revalidatePath("/", "page");
+  redirect(`/pacotes?notice=${encodeURIComponent("Pacote excluído.")}`);
+}
