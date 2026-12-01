@@ -9,6 +9,10 @@ import { parseCorrectionQrPayload, type CorrectionQrPayload } from "@/lib/correc
 type ScanState = "empty" | "processing" | "complete";
 type CameraStatus = "idle" | "requesting" | "scanning" | "move-closer" | "align-card" | "capturing";
 type CameraZoomRange = { min: number; max: number; step: number };
+type CameraScreenOrientation = ScreenOrientation & {
+  lock?: (orientation: "landscape") => Promise<void>;
+  unlock?: () => void;
+};
 
 const letters = "ABCDEFGH";
 
@@ -101,7 +105,7 @@ export function CorrectionClient() {
 
   function releaseCameraDisplayMode() {
     if (cameraOrientationLockedRef.current) {
-      screen.orientation.unlock();
+      (screen.orientation as CameraScreenOrientation).unlock?.();
       cameraOrientationLockedRef.current = false;
     }
     if (cameraFullscreenRef.current && document.fullscreenElement) {
@@ -218,7 +222,7 @@ export function CorrectionClient() {
     setCameraMessage("Solicitando acesso à câmera…");
     try {
       let landscapeLocked = false;
-      const orientation = screen.orientation;
+      const orientation = screen.orientation as CameraScreenOrientation;
       if (typeof orientation?.lock === "function") {
         const isMobile = window.matchMedia("(max-width: 760px), (pointer: coarse)").matches;
         if (isMobile && !document.fullscreenElement && document.fullscreenEnabled && document.documentElement.requestFullscreen) {
