@@ -541,3 +541,15 @@ a.catalog-item:hover { border-color: #b8d3c0; background: #fbfefb; }
   .correction-status { grid-column: 1; }
   .correction-confirm-button { grid-column: 2; }
 }
+@media (orientation: landscape) and (max-height: 600px) and (pointer: coarse) {
+  .correction-upload-card.camera-active > .catalog-section-heading { display: none; }
+  .correction-upload-card.camera-active .correction-camera-preview { position: fixed; inset: 0; z-index: 1000; display: flex; width: 100vw; max-width: none; height: 100vh; height: 100dvh; align-items: center; justify-content: center; margin: 0; border: 0; border-radius: 0; }
+  .correction-upload-card.camera-active .correction-camera-preview video { width: 100%; height: 100%; max-height: none; object-fit: contain; }
+  .correction-upload-card.camera-active .correction-camera-guide { width: min(23.4vh, 169px); height: min(72vh, 520px); border-width: 3px; border-radius: 12px; box-shadow: 0 0 0 999px #0004; }
+  .correction-camera-overlay { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; padding: 8px max(14px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left)); }
+  .correction-camera-zoom { display: grid; grid-column: 1; grid-row: 1; gap: 5px; width: min(100%, 360px); justify-self: start; color: #fff; font-size: 14px; }
+  .correction-camera-zoom > span { display: flex; justify-content: space-between; }
+  .correction-camera-zoom input { width: 100%; accent-color: #b8e2c8; }
+  .correction-camera-status { grid-column: 1; grid-row: 2; max-width: 60ch; margin: 0; color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000; }
+  .correction-camera-stop { grid-column: 2; grid-row: 1 / span 2; width: auto; min-width: 140px; padding: 10px 16px; justify-self: end; }
+}
