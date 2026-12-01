@@ -9,10 +9,6 @@ import { parseCorrectionQrPayload, type CorrectionQrPayload } from "@/lib/correc
 type ScanState = "empty" | "processing" | "complete";
 type CameraStatus = "idle" | "requesting" | "scanning" | "move-closer" | "align-card" | "capturing";
 type CameraZoomRange = { min: number; max: number; step: number };
-type CameraScreenOrientation = ScreenOrientation & {
-  lock?: (orientation: "landscape") => Promise<void>;
-  unlock?: () => void;
-};
 
 const letters = "ABCDEFGH";
 
@@ -99,25 +95,11 @@ export function CorrectionClient() {
   const previousUrl = useRef("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
-  const cameraOrientationLockedRef = useRef(false);
-  const cameraFullscreenRef = useRef(false);
   const processFileRef = useRef<(file: File) => Promise<void>>(async () => undefined);
-
-  function releaseCameraDisplayMode() {
-    if (cameraOrientationLockedRef.current) {
-      (screen.orientation as CameraScreenOrientation).unlock?.();
-      cameraOrientationLockedRef.current = false;
-    }
-    if (cameraFullscreenRef.current && document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => undefined);
-    }
-    cameraFullscreenRef.current = false;
-  }
 
   function stopCamera() {
     cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
     cameraStreamRef.current = null;
-    releaseCameraDisplayMode();
     setCameraStream(null);
     setCameraStatus("idle");
     setCameraMessage("");
@@ -127,33 +109,12 @@ export function CorrectionClient() {
   useEffect(() => () => {
     if (previousUrl.current) URL.revokeObjectURL(previousUrl.current);
     cameraStreamRef.current?.getTracks().forEach((track) => track.stop());
-    releaseCameraDisplayMode();
   }, []);
 
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) return;
-
-    if (process.env.NODE_ENV === "development") {
-      // A previous production service worker can serve stale Next.js chunks on
-      // localhost. Remove it and reload once so development always uses the
-      // server's current HTML and JavaScript.
-      void (async () => {
-        const registrations = await navigator.serviceWorker.getRegistrations();
-        const removed = await Promise.all(registrations.map((registration) => registration.unregister()));
-        if ("caches" in window) {
-          const cacheNames = await caches.keys();
-          await Promise.all(cacheNames.filter((name) => name.startsWith("avaliacoes-")).map((name) => caches.delete(name)));
-        }
-        const reloadKey = "correcao-dev-service-worker-cleared";
-        if (removed.some(Boolean) && !sessionStorage.getItem(reloadKey)) {
-          sessionStorage.setItem(reloadKey, "1");
-          window.location.reload();
-        }
-      })();
-      return;
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker.register("/service-worker.js").catch(() => undefined);
     }
-
-    void navigator.serviceWorker.register("/service-worker.js").catch(() => undefined);
   }, []);
 
   async function processFile(file: File) {
@@ -221,27 +182,6 @@ export function CorrectionClient() {
     setCameraStatus("requesting");
     setCameraMessage("Solicitando acesso à câmera…");
     try {
-      let landscapeLocked = false;
-      const orientation = screen.orientation as CameraScreenOrientation;
-      if (typeof orientation?.lock === "function") {
-        const isMobile = window.matchMedia("(max-width: 760px), (pointer: coarse)").matches;
-        if (isMobile && !document.fullscreenElement && document.fullscreenEnabled && document.documentElement.requestFullscreen) {
-          try {
-            await document.documentElement.requestFullscreen();
-            cameraFullscreenRef.current = true;
-          } catch {
-            // Some mobile browsers only allow orientation locking in fullscreen.
-          }
-        }
-        try {
-          await orientation.lock("landscape");
-          cameraOrientationLockedRef.current = true;
-          landscapeLocked = true;
-        } catch {
-          // The camera still works in portrait on browsers that cannot lock orientation.
-        }
-      }
-
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
@@ -273,10 +213,9 @@ export function CorrectionClient() {
       }
       setCameraStatus("scanning");
       setCameraMessage(zoomSetupFailed
-        ? `Não foi possível ajustar o zoom desta câmera. Aponte para o cartão inteiro; a captura será automática quando o QR e as quatro marcas estiverem alinhados.${landscapeLocked ? "" : " Se possível, gire o celular para paisagem."}`
-        : `Aponte para o cartão inteiro. A captura será automática quando o QR e as quatro marcas estiverem alinhados.${landscapeLocked ? "" : " Se possível, gire o celular para paisagem."}`);
+        ? "Não foi possível ajustar o zoom desta câmera. Aponte para o cartão inteiro; a captura será automática quando o QR e as quatro marcas estiverem alinhados."
+        : "Aponte para o cartão inteiro. A captura será automática quando o QR e as quatro marcas estiverem alinhados.");
     } catch (caught) {
-      releaseCameraDisplayMode();
       setCameraStatus("idle");
       setCameraMessage("");
       const cameraException = caught instanceof DOMException ? caught.name : "";
